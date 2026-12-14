@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Fill Rules Explained: Nonzero, Even-Odd and Winding | Inside the Canvas</title>
+  <meta name="description" content="Drag a probe through a star and see how renderers decide what’s inside a shape: ray casting, the even-odd rule, winding numbers, nonzero, and why letters have holes.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/fill-rules/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How a shape knows its inside">
+  <meta property="og:description" content="An interactive explainer of fill rules: ray casting, even-odd, winding numbers, nonzero and holes.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/fill-rules/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 3 of 8<span class="long"> · Fill rules</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 3 · Fill rules</p>
+    <h1>How a shape knows its inside</h1>
+    <p class="lede">Filling a circle is easy: everyone agrees where its inside is. But a path can cross itself, loop around twice or sit inside another path, and then “inside” needs a rule. Renderers use one of two, and they disagree in some interesting places.</p>
+
+    <h2>Shoot a ray, count the crossings</h2>
+    <p>To fill a shape, a renderer has to answer one question for every pixel: is this point inside the path? The classic trick is to shoot a ray from the point out to infinity and count how many times it crosses the path. Each crossing takes you from inside to outside or back again, and far away you’re certainly outside. So an odd count means the point is inside, and an even count means it’s outside. That’s the <strong>even-odd rule</strong>.</p>
+
+    <figure class="figure" id="fig-ray">
+      <div class="canvas-wrap"><canvas aria-label="A five-pointed star drawn as one self-crossing path, with a draggable probe point and a ray whose crossings with the path are numbered"></canvas><span class="hint">Drag the probe</span></div>
+      <div class="controls">
+        <div class="control"><label id="ray-dir-label">Ray</label><span class="segmented" id="ray-dir" aria-labelledby="ray-dir-label"><button data-value="right" class="on" aria-label="Right">→</button><button data-value="left" aria-label="Left">←</button><button data-value="up" aria-label="Up">↑</button><button data-value="down" aria-label="Down">↓</button></span></div>
+        <span class="readout" id="ray-readout"></span>
+      </div>
+    </figure>
+
+    <p>Start in the middle of the star. The ray crosses two edges, so even-odd calls the centre outside and leaves a hole. Try the other directions: the count changes, but whether it’s odd or even never does. And if a ray happens to pass exactly through a corner, renderers use a half-open rule: for a horizontal ray, an edge counts only when one end is on or above the ray and the other is strictly below it, so the corner isn’t counted twice.</p>
+
+    <h2>Winding numbers: which way the edges go</h2>
+    <p>Paths have a direction: they’re drawn from the first point to the last. The other rule uses it. Walk along the ray again, but this time score each crossing: <span class="c3">+1</span> if the edge crosses going down the screen and <span class="c4">−1</span> if it crosses going up. The total is the <strong>winding number</strong>, the number of times the path wraps around the point, clockwise minus anticlockwise. The <strong>nonzero rule</strong> fills every point whose winding number isn’t zero.</p>
+
+    <figure class="figure" id="fig-winding">
+      <div class="canvas-wrap"><canvas aria-label="A path with arrows showing its direction, a draggable probe and a ray whose crossings are scored plus one or minus one"></canvas><span class="hint">Drag the probe</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="winding-shape" aria-label="Shape"><button data-value="star" class="on">Star</button><button data-value="curl">Curl</button><button data-value="eight">Figure 8</button></span></div>
+        <button class="btn" id="winding-reverse" aria-pressed="false">Reverse path</button>
+      </div>
+      <p class="figcaption" id="winding-readout"></p>
+    </figure>
+
+    <p>In the star’s centre the two crossings now agree, <span class="c3">+1</span> and <span class="c3">+1</span>, so the winding number is 2 and nonzero fills it. The curl wraps around its middle twice, which gives the same answer. Reverse the path and every sign flips, but a zero stays zero, so the fill doesn’t change. The figure eight shows that winding numbers can be negative: its lobes wind in opposite directions, <span class="c3">+1</span> on one side and <span class="c4">−1</span> on the other, and nonzero fills both.</p>
+
+    <h2>Same path, two rules</h2>
+    <p>The crossing count and the winding number always have the same parity, because each crossing adds or subtracts exactly one. So the two rules agree wherever the winding number is odd, and wherever it’s zero. They only part ways where it’s even but not zero: 2, −2, 4 and so on. The numbers below are each region’s winding number.</p>
+
+    <figure class="figure" id="fig-rules">
+      <div class="canvas-wrap"><canvas aria-label="A star, a seven-pointed star or three overlapping rectangles, filled by the canvas with the chosen fill rule and labelled with each region's winding number"></canvas></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="rules-rule" aria-label="Fill rule"><button data-value="nonzero" class="on">Nonzero</button><button data-value="evenodd">Even-odd</button></span></div>
+        <div class="control"><span class="segmented" id="rules-shape" aria-label="Shape"><button data-value="five" class="on">5-point</button><button data-value="seven">7-point</button><button data-value="boxes">Boxes</button></span></div>
+        <button class="btn" id="rules-numbers" aria-pressed="true">Numbers</button>
+      </div>
+      <p class="figcaption" id="rules-readout"></p>
+    </figure>
+
+    <p>The fills here come straight from the canvas: <code>ctx.fill('nonzero')</code> or <code>ctx.fill('evenodd')</code>. SVG has the same choice in <code>fill-rule</code>, and both default to nonzero. Illustrator offers both rules in its Attributes panel. Figma’s vector networks take a different route: in vector edit mode, the paint bucket lets you fill or empty each enclosed region by hand.</p>
+
+    <h2>Holes, and why an O has a direction</h2>
+    <p>Most shapes with holes are one path made of several <strong>contours</strong>: an outer edge and one or more inner ones. A donut is two circles. Under even-odd, the middle is a hole automatically (two crossings). Under nonzero, it depends on direction. If both circles run the same way, the middle has winding number 2 and gets filled. Reverse the inner circle and the middle drops to 1 − 1 = 0: a hole.</p>
+
+    <figure class="figure" id="fig-donut">
+      <div class="canvas-wrap"><canvas aria-label="Two circles forming a donut, with arrows showing each circle's direction and a draggable inner circle; regions are labelled with their winding numbers"></canvas><span class="hint">Drag the inner circle</span></div>
+      <div class="controls">
+        <button class="btn" id="donut-reverse" aria-pressed="false">Reverse inner circle</button>
+        <div class="control"><span class="segmented" id="donut-rule" aria-label="Fill rule"><button data-value="nonzero" class="on">Nonzero</button><button data-value="evenodd">Even-odd</button></span></div>
+      </div>
+      <p class="figcaption" id="donut-readout"></p>
+    </figure>
+
+    <p>Reverse the inner circle, then drag it partly outside the outer one. The piece sticking out has winding number −1, so nonzero fills it while the overlap stays empty. Direction really is part of the shape.</p>
+    <p>Fonts rely on exactly this. Every letter with a hole, like o, a, e or B, stores its inner contours running the opposite way to its outer ones. TrueType outlines go clockwise around the outside and anticlockwise around holes, and PostScript-style (CFF) outlines do the reverse. Glyphs are generally filled with nonzero, and it’s worth the care: where two strokes of a letter overlap, which is common in variable fonts, the overlap has winding number 2 and stays solid instead of turning into a hole.</p>
+
+    <h2>Make your own knots</h2>
+    <p>Here’s a polygon you can tie in knots. In <strong>Winding</strong> mode each cell is coloured by the winding number at its centre: <span class="c1">blue</span> for positive, <span class="c4">purple</span> for negative, darker for bigger numbers. Switch to Nonzero or Even-odd to see what the canvas fills under each rule.</p>
+
+    <figure class="figure" id="fig-play">
+      <div class="canvas-wrap"><canvas aria-label="A draggable self-intersecting polygon over a heat map of winding numbers, with each region labelled"></canvas><span class="hint">Drag the corners</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="play-mode" aria-label="Show"><button data-value="winding" class="on">Winding</button><button data-value="nonzero">Nonzero</button><button data-value="evenodd">Even-odd</button></span></div>
+        <button class="btn" id="play-reverse">Reverse</button>
+        <button class="btn" id="play-add">Add corner</button>
+        <button class="btn" id="play-remove">Remove corner</button>
+        <button class="btn" id="play-reset">Reset</button>
+      </div>
+      <p class="figcaption" id="play-readout"></p>
+    </figure>
+
+    <p>One more neat fact hides in the readout. The <strong>shoelace formula</strong>, the standard way to compute a polygon’s area, actually gives a signed area: positive when the polygon runs clockwise on screen and negative when it runs anticlockwise. For a path that crosses itself, it quietly adds up winding number × area over every region. Drag the corners into a figure eight with equal lobes and the shoelace area drops towards zero, even though plenty of pixels are filled. Boolean operations, the subject of <a href="../booleans/">chapter 4</a>, are built on the same inside test.</p>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>Filling means answering “inside or outside?” for every pixel, by looking along a ray from that pixel.</li>
+      <li>Even-odd counts the crossings: odd is inside.</li>
+      <li>Nonzero adds +1 or −1 per crossing depending on which way the edge goes: any total but zero is inside.</li>
+      <li>The two rules only disagree where the winding number is even and not zero, like the centre of a star.</li>
+      <li>Under nonzero, holes come from direction. Inner contours have to run the opposite way, which is why fonts wind their outlines the way they do.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../strokes/"><small>Previous · Chapter 2</small><span>← How a line gets its thickness</span></a>
+      <a class="next" href="../booleans/"><small>Next · Chapter 4</small><span>How shapes merge: union, subtract, intersect →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="fill-rules.js"></script>
+</body>
+</html>
