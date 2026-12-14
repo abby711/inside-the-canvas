@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How Smart Guides Snap: Alignment, Spacing and Zoom | Inside the Canvas</title>
+  <meta name="description" content="Drag shapes and see how design tools snap: edge and centre candidates, a binary search, thresholds in screen pixels, equal-spacing guides and pixel-grid rounding.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/snapping/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How smart guides snap">
+  <meta property="og:description" content="An interactive explainer of snapping: candidate lines, a fast nearest-line search, equal spacing, and why the threshold lives in screen pixels.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/snapping/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 7 of 8<span class="long"> · Snapping</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 7 · Snapping</p>
+    <h1>How smart guides snap</h1>
+    <p class="lede">Drag a layer near another one and it jumps into line, a red guide flashes up and a little number tells you the distance. It feels like the tool is reading your mind. It’s really a quick search through a sorted list of lines.</p>
+
+    <h2>Edges and centres</h2>
+    <p>When you start dragging, the tool gathers <strong>snap candidates</strong>: the left edge, centre and right edge of every other layer (and of the frame you’re in) for the x axis, and the top, middle and bottom for y. The layer you’re dragging has the same six lines of its own.</p>
+    <p>Every time the pointer moves, the tool asks one question per axis: is any of my three lines within a few pixels of a candidate? If so, it nudges the layer by exactly the distance to the nearest one, so the two lines coincide, and draws a guide through them. The x and y questions are answered separately, which is why a layer can snap horizontally, vertically, both or neither.</p>
+
+    <figure class="figure" id="fig-snap">
+      <div class="canvas-wrap"><canvas aria-label="Five rectangles inside a frame. Drag any of them: when an edge or centre comes within the threshold of another rectangle’s edge or centre, it snaps into line and a red guide appears with the distance between them."></canvas><span class="hint">Drag any rectangle</span></div>
+      <div class="controls">
+        <button class="btn" id="snap-on" aria-pressed="true">Snapping</button>
+        <div class="control"><label for="snap-thr">Threshold</label><input type="range" id="snap-thr" min="0" max="24" step="1" value="8"><output for="snap-thr"></output></div>
+      </div>
+      <p class="figcaption" id="snap-read"></p>
+    </figure>
+    <p>The red line runs through every layer that lines up, the × marks show where it crosses them, and the number is the gap to the nearest one along the guide. Set the threshold to 0 and you have to hit a line exactly, which with a mouse is almost impossible. That’s the whole point of a threshold.</p>
+
+    <h2>Finding the nearest line, fast</h2>
+    <p>The obvious way to answer the question is to compare each of your three lines with every candidate. With <em>n</em> other layers that’s 3 × 3<em>n</em> comparisons per axis, on every pointer move. Fine for ten layers, sluggish for a page with thousands.</p>
+    <p>But the candidates don’t move while you drag. So the tool can sort them once, when the drag starts, and then use a <strong>binary search</strong> to find the nearest one to any position: look at the middle of the list, throw away the half on the wrong side, and repeat. Each look halves what’s left, so 30,000 lines take about 15 looks instead of 30,000.</p>
+    <code class="formula">drag starts:   sort the candidates           n log n, once
+pointer moves: 3 binary searches per axis    log n each
+then:          snap if |nearest − line| ≤ threshold</code>
+
+    <figure class="figure" id="fig-search">
+      <div class="canvas-wrap"><canvas aria-label="Every candidate snap line drawn faintly, with threshold bands around the dragged rectangle’s own lines. A strip at the bottom shows the sorted x-lines and the numbered steps of a binary search for one of the rectangle’s edges."></canvas><span class="hint">Drag any rectangle</span></div>
+      <div class="controls">
+        <div class="control"><label id="search-edge-l">Search for</label><span class="segmented" id="search-edge" aria-labelledby="search-edge-l"><button data-value="0" class="on">Left</button><button data-value="1">Centre</button><button data-value="2">Right</button></span></div>
+        <div class="control"><label for="search-thr">Threshold</label><input type="range" id="search-thr" min="0" max="24" step="1" value="8"><output for="search-thr"></output></div>
+      </div>
+      <p class="figcaption" id="search-read"></p>
+    </figure>
+    <p>The faint dashed lines are all the candidates, and the shaded bands show how far the threshold reaches from each of the dragged layer’s own lines. For each of its lines, the nearest candidate turns red when it’s inside the band and stays grey when it isn’t. The strip underneath is the sorted list of x-lines, drawn where they are, with the binary search’s looks numbered in order. The y axis works exactly the same way.</p>
+    <p>Real editors can also keep the list short in the first place, for example by only considering layers that are near the one you’re dragging or visible on screen. A spatial index such as a grid or an R-tree finds those quickly.</p>
+
+    <h2>Equal spacing</h2>
+    <p>Smart guides also look at the gaps between layers. Line a few layers up in a row and the tool notices when the gap you’re making matches a gap that’s already there, snaps to it, and marks the equal gaps.</p>
+    <p>Those positions are just more candidates. For each pair of neighbours in your layer’s row (the layers that overlap it vertically) with a gap <em>g</em> between them, there are three: <em>g</em> after the right one, <em>g</em> before the left one, and the spot exactly halfway between them, which leaves the same gap on both sides of your layer. They compete with the edge candidates, and the nearest one inside the threshold wins.</p>
+
+    <figure class="figure" id="fig-space">
+      <div class="canvas-wrap"><canvas aria-label="Three rectangles, A, B and C. Drag C into the row with A and B: when the gaps match, it snaps and pink equal-spacing markers appear on the equal gaps."></canvas><span class="hint">Drag C into the row</span></div>
+      <p class="figcaption" id="space-read"></p>
+    </figure>
+    <p>Try three spots: to the right of B, to the left of A, and between them (if there isn’t room, drag B to the right first). Grey dashed numbers are the gaps to C’s neighbours, and they turn into pink “=” markers the moment two of them match.</p>
+
+    <h2>The threshold lives on your screen</h2>
+    <p>How close is “close enough”? A few pixels, but <strong>screen</strong> pixels, not canvas units. Snapping should feel the same under your pointer whether you’re zoomed out to see the whole page or zoomed in on a 16-pixel icon. So the tool converts its threshold into canvas units before it searches:</p>
+    <code class="formula">threshold in canvas units = threshold in screen pixels ÷ zoom</code>
+    <p>At 400% an 8-pixel threshold covers just 2 canvas units, so you can place things precisely. At 25% it covers 32 units, so layers snap from much further away in canvas terms, yet the pull feels identical. Slide the zoom and watch the red bands: they never change width on screen.</p>
+
+    <figure class="figure" id="fig-zoom">
+      <div class="canvas-wrap"><canvas aria-label="Rectangle A with its six snap lines and their threshold bands, and a draggable rectangle B. As you zoom, the bands stay the same width on screen while the threshold in canvas units shrinks or grows. An inset chart plots threshold in canvas units against zoom."></canvas><span class="hint">Drag B</span></div>
+      <div class="controls">
+        <div class="control"><label for="zoom-z">Zoom</label><input type="range" id="zoom-z" min="-2" max="3" step="0.01" value="0"><output for="zoom-z"></output></div>
+        <button class="btn" id="zoom-reset">Reset B</button>
+      </div>
+      <p class="figcaption" id="zoom-read"></p>
+    </figure>
+
+    <h2>Snapping to whole pixels</h2>
+    <p>One more snap happens quietly all the time. Many design tools round positions to whole pixels as you drag (in Figma it’s the <em>Snap to pixel grid</em> setting). That’s not just tidiness. It decides whether edges look sharp.</p>
+    <p>An edge that lands partway across a pixel covers only part of it, so an anti-aliasing rasteriser paints that pixel partly, and a hard edge turns into a soft grey one. With positions on whole pixels, every pixel is either fully inside the shape or fully outside it. <a href="../pixels/">Chapter 5</a> shows where those grey pixels come from. Here, each square is one pixel, painted with the fraction of it the orange rectangle covers.</p>
+
+    <figure class="figure" id="fig-pixel">
+      <div class="canvas-wrap"><canvas aria-label="A magnified pixel grid with a rectangle at a fractional position. Each pixel is shaded by how much of it the rectangle covers, so partly covered edge pixels appear grey. Turning on rounding moves the rectangle to whole pixels and the edges become crisp."></canvas><span class="hint">Drag the rectangle</span></div>
+      <div class="controls">
+        <button class="btn" id="pixel-round" aria-pressed="false">Round to whole pixels</button>
+      </div>
+      <p class="figcaption" id="pixel-read"></p>
+    </figure>
+    <p>The arrow keys move the rectangle a tenth of a pixel at a time, so you can watch the edge pixels fade in and out. Two caveats keep this honest. Rounding helps when the zoom and the screen’s pixel ratio map canvas units onto whole device pixels (100% on a 1× or 2× screen, say). And strokes have their own version of the problem: a 1-pixel stroke centred on a whole-pixel edge straddles two pixels, which is why crisp hairlines often sit on half-pixel coordinates.</p>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>Snap candidates are the edges and centres of other layers and of the parent frame, and x and y snap independently.</li>
+      <li>The candidates are sorted once per drag, so each pointer move only needs a few binary searches.</li>
+      <li>A layer snaps when a line is within the threshold, and it moves by exactly that distance.</li>
+      <li>Equal-spacing positions are extra candidates that repeat a gap already in the row.</li>
+      <li>The threshold is measured in screen pixels, so in canvas units it’s threshold ÷ zoom.</li>
+      <li>Rounding positions to whole pixels keeps edges crisp.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../auto-layout/"><small>Previous · Chapter 6</small><span>← How auto-layout sizes things</span></a>
+      <a class="next" href="../blend-modes/"><small>Next · Chapter 8</small><span>How layers blend →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="snapping.js"></script>
+</body>
+</html>
