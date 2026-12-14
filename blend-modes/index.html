@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Blend Modes Explained: Multiply, Screen and Overlay | Inside the Canvas</title>
+  <meta name="description" content="See the maths behind blend modes in design tools: alpha compositing, multiply, screen, overlay, dodge and burn, checked pixel by pixel against your browser’s canvas.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/blend-modes/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How layers blend">
+  <meta property="og:description" content="An interactive explainer of opacity and blend modes, with every formula checked against the browser’s own pixels.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/blend-modes/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 8 of 8<span class="long"> · Blend modes</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 8 · Blend modes</p>
+    <h1>How layers blend</h1>
+    <p class="lede">Every pixel in a design is the result of stacking layers and mixing their colours. Opacity and blend modes feel like magic dials, but each one is a small formula applied to the red, green and blue channels one at a time. Here they are, checked against your browser pixel by pixel.</p>
+
+    <h2>Stacking translucent layers</h2>
+    <p>Start with plain opacity. A renderer paints layers from the bottom up. Each time it paints a translucent layer (the <strong>source</strong>) over what’s already there (the <strong>destination</strong>), it mixes the two in proportion to the source’s opacity, or <strong>alpha</strong>. This is the <strong>source-over</strong> operation, and when the destination is opaque it’s a plain lerp, the same one from <a href="../curves/">chapter 1</a>:</p>
+    <code class="formula">result = src × αs + dst × (1 − αs)</code>
+    <p>It runs on each channel separately, with values from 0 to 1 (or 0 to 255 in an 8-bit image). Drag the probe to see the numbers.</p>
+
+    <figure class="figure" id="fig-over">
+      <div class="canvas-wrap"><canvas aria-label="A translucent blue square and orange circle over an opaque backdrop, with a draggable probe that reads the composited colour"></canvas><span class="hint">Drag the probe and the shapes</span></div>
+      <div class="controls">
+        <div class="control"><label for="over-blue">Blue opacity</label><input type="range" id="over-blue" min="0" max="1" step="0.01" value="0.6"><output for="over-blue"></output></div>
+        <div class="control"><label for="over-orange">Orange opacity</label><input type="range" id="over-orange" min="0" max="1" step="0.01" value="0.7"><output for="over-orange"></output></div>
+        <button class="btn" id="over-swap" aria-pressed="false">Orange underneath</button>
+      </div>
+      <p class="figcaption mono" id="over-readout"></p>
+    </figure>
+
+    <p>Put the orange layer underneath and the overlap changes colour. “Over” isn’t symmetric, which is why layer order matters even without blend modes.</p>
+    <p>When the destination is translucent too, the straight formula gets awkward: the result has its own alpha, and the colour has to be divided by it at the end. Renderers avoid that by storing <strong>premultiplied</strong> colour, with each channel already multiplied by its alpha (marked with a prime below). Then colour and alpha follow the same rule:</p>
+    <code class="formula">result′ = src′ + dst′ × (1 − αs)
+αresult = αs  + αdst × (1 − αs)</code>
+    <p>Premultiplied colour also keeps resizing and blurring honest. Average a red pixel with a fully transparent black one in straight colour and you get a half-transparent dark red. In premultiplied colour the transparent pixel contributes nothing, and you get half-transparent red, as you should.</p>
+
+    <h2>Blend modes are formulas</h2>
+    <p>A <strong>blend mode</strong> mixes the two layers before compositing. Call the bottom layer the <strong>base</strong>, <code>b</code>, and the top layer the <strong>blend</strong> layer, <code>s</code>. For the common “separable” modes the result for each channel is a function <code>B(b, s)</code>, and the layer’s opacity then lerps between the base and that result:</p>
+    <code class="formula">result = b × (1 − α) + B(b, s) × α</code>
+    <p>Here are all twelve separable modes from the web’s Compositing and Blending spec, which CSS and canvas both support, applied to the same two layers. Click one to see its formula. The other four, hue, saturation, color and luminosity, are “non-separable”: they mix the hue, saturation and brightness of the two colours instead of working channel by channel.</p>
+
+    <figure class="figure" id="fig-gallery">
+      <div class="canvas-wrap"><canvas aria-label="A grid of twelve tiles, each showing the same sunset base layer blended with a gradient layer using a different blend mode"></canvas><span class="hint">Click a tile</span></div>
+      <div class="controls">
+        <div class="control"><label for="gal-mode">Mode</label><select class="btn" id="gal-mode"></select></div>
+        <div class="control"><span class="segmented" id="gal-layer" aria-label="Blend layer"><button data-value="ramp" class="on">Grey ramp</button><button data-value="colour">Colours</button></span></div>
+        <div class="control"><label for="gal-alpha">Opacity</label><input type="range" id="gal-alpha" min="0" max="1" step="0.01" value="1"><output for="gal-alpha"></output></div>
+      </div>
+      <p class="figcaption" id="gal-caption"></p>
+    </figure>
+
+    <p>With the grey ramp as the blend layer, each tile reads left to right from black to white, so you can see each mode’s personality at a glance. Multiply goes black on the left and leaves the base alone on the right. Screen does the opposite. Overlay and soft light leave the middle of the ramp almost untouched.</p>
+
+    <h2>Proof, pixel by pixel</h2>
+    <p>If those formulas are right, the page should be able to predict any pixel the browser draws. Below, the canvas composites the two layers itself, with <code>ctx.globalCompositeOperation</code>. Then the page reads the base and blend pixels under the probe, runs them through its own copy of the formula and compares the answer with the pixel the canvas actually produced.</p>
+
+    <figure class="figure" id="fig-probe">
+      <div class="canvas-wrap"><canvas aria-label="Two layers composited by the browser with the chosen blend mode, with a draggable probe comparing the formula's prediction to the real pixel"></canvas><span class="hint">Drag the probe</span></div>
+      <div class="controls">
+        <div class="control"><label for="probe-mode">Mode</label><select class="btn" id="probe-mode"></select></div>
+        <div class="control"><span class="segmented" id="probe-layer" aria-label="Blend layer"><button data-value="ramp">Grey ramp</button><button data-value="colour" class="on">Colours</button></span></div>
+        <div class="control"><label for="probe-alpha">Opacity</label><input type="range" id="probe-alpha" min="0" max="1" step="0.01" value="1"><output for="probe-alpha"></output></div>
+      </div>
+      <div class="controls">
+        <span class="readout" id="probe-base"></span>
+        <span class="readout" id="probe-blend"></span>
+        <span class="readout" id="probe-formula"></span>
+        <span class="readout" id="probe-canvas"></span>
+      </div>
+      <p class="figcaption mono" id="probe-math"></p>
+    </figure>
+
+    <p>The two agree to within a level or two out of 255. The tiny differences are rounding: the browser works with 8-bit integers (sometimes on the GPU), while the page computes in floating point. The same formulas power CSS <code>mix-blend-mode</code>. They’re written down in the W3C Compositing and Blending spec, and they match the blend modes in PDF.</p>
+
+    <h2>Why multiply darkens and screen lightens</h2>
+    <p>Plotting a formula shows its personality. Each solid line below is one base value. The horizontal axis is the blend value, the height is the result, and the dashed line of the same colour marks “no change”.</p>
+
+    <figure class="figure" id="fig-curves">
+      <div class="canvas-wrap"><canvas aria-label="A plot of the result against the blend value for base values 0.25, 0.5 and 0.75 under the chosen blend mode, with a draggable cursor"></canvas><span class="hint">Drag the cursor</span></div>
+      <div class="controls">
+        <div class="control"><label for="curves-mode">Mode</label><select class="btn" id="curves-mode"></select></div>
+        <button class="btn" id="curves-self" aria-pressed="false">Blend with itself</button>
+      </div>
+      <p class="figcaption" id="curves-readout"></p>
+    </figure>
+
+    <p><strong>Multiply</strong> is <code>b × s</code>. Since <code>s</code> is never more than 1, the result can never be brighter than the base: every line stays on or under its dashed line, white (1) changes nothing, and black (0) wins. <strong>Screen</strong> is multiply done on the inverted values, <code>1 − (1 − b) × (1 − s)</code>, so it can only lighten. <strong>Overlay</strong> picks between the two based on the base: dark bases get multiplied and light bases get screened, each scaled by two so that a 50% grey blend layer changes nothing.</p>
+    <p>That neutral grey is why retouchers dodge and burn on a grey layer set to overlay: paint lighter to brighten, darker to deepen. And turn on “Blend with itself” to see why overlaying a layer on itself boosts contrast. The orange curve bends into an S, pushing darks down and lights up.</p>
+
+    <h2>A note on gamma</h2>
+    <p>One caveat. The numbers in an image aren’t amounts of light. sRGB values are <strong>gamma-encoded</strong>, spending more of their range on dark tones, where our eyes are most sensitive. A value of 0.5 (128) emits only about 21% as much light as 1.0 (255).</p>
+    <p>Browsers and most design tools blend those encoded numbers directly. It’s fast and it’s what designers’ eyes are used to, but it isn’t physics: real light adds up in linear units. Mix red and green as sRGB numbers and the middle turns into a dim olive. Mix the light itself and you get a brighter yellow.</p>
+
+    <figure class="figure" id="fig-gamma">
+      <div class="canvas-wrap"><canvas aria-label="Two gradients between the same pair of colours, one mixed in sRGB numbers and one in linear light, with a draggable cursor"></canvas><span class="hint">Drag the cursor</span></div>
+      <div class="controls">
+        <div class="control"><label for="gamma-pair">Colours</label><select class="btn" id="gamma-pair"><option value="rg" selected>Red → green</option><option value="by">Blue → yellow</option><option value="kw">Black → white</option></select></div>
+      </div>
+      <p class="figcaption" id="gamma-readout"></p>
+    </figure>
+
+    <p>Neither is wrong for everything. Linear light is right for anything that models light, like blurs, resizing and soft shadows, which is why compositing and 3D software usually work that way, and Photoshop has an option for it in its colour settings. For black to white, the sRGB mix actually looks more even, because the sRGB curve roughly follows how we perceive lightness. Modern CSS lets gradients pick a colour space too, as in <code>linear-gradient(in oklab, …)</code>. Blend modes in browsers and most design tools still run on the sRGB numbers.</p>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>Painting a translucent layer is a lerp: <code>src × α + dst × (1 − α)</code>, one channel at a time.</li>
+      <li>Premultiplied alpha makes colour and alpha follow the same rule, which is why most renderers store pixels that way internally.</li>
+      <li>A separable blend mode is a per-channel formula <code>B(b, s)</code>, and opacity lerps between the base and its result.</li>
+      <li>Multiply can only darken, screen can only lighten, and overlay chooses between them based on the base.</li>
+      <li>Browsers and most design tools blend gamma-encoded sRGB numbers, not linear light, so results differ from physics.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../snapping/"><small>Previous · Chapter 7</small><span>← How smart guides snap</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="blend-modes.js"></script>
+</body>
+</html>
