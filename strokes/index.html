@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How Strokes Work: Offsets, Joins, Caps and Dashes | Inside the Canvas</title>
+  <meta name="description" content="Drag the points and see how design tools turn a path into a stroke: offset curves, miter, round and bevel joins, the miter limit, caps, dashes and stroke alignment.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/strokes/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How a line gets its thickness">
+  <meta property="og:description" content="An interactive explainer of strokes: offset curves, joins and the miter limit, caps, dashes and inside or outside alignment.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/strokes/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 2 of 8<span class="long"> · Strokes</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 2 · Strokes</p>
+    <h1>How a line gets its thickness</h1>
+    <p class="lede">A stroke looks like the simplest setting in a design tool: type a width and you’re done. Behind that box, the renderer builds a whole new shape around your path and decides what happens at every bend, corner, end and gap. Drag things below and watch that shape appear.</p>
+
+    <h2>A stroke is a shape around the path</h2>
+    <p>A path has no thickness. It’s a mathematical line, like the curves in <a href="../curves/">chapter 1</a>. To draw it with a width <code>w</code>, a renderer walks along the path and, at every point, steps out by <code>w/2</code> on each side along the <strong>normal</strong>, the direction at right angles to the path. Those steps trace two new curves, the <strong>offset curves</strong>. The stroke is the region between them, and it gets filled exactly like any other shape.</p>
+
+    <figure class="figure" id="fig-offset">
+      <div class="canvas-wrap"><canvas aria-label="A draggable cubic curve with normals sampled along it and the two offset curves at plus and minus half the stroke width; the filled region between them is the stroke"></canvas><span class="hint">Drag the points</span></div>
+      <div class="controls">
+        <div class="control"><label for="offset-width">Width</label><input type="range" id="offset-width" min="4" max="160" step="1" value="80"><output for="offset-width"></output></div>
+        <button class="btn" id="offset-normals" aria-pressed="true">Normals</button>
+        <button class="btn" id="offset-evenodd" aria-pressed="false">Fill with even-odd</button>
+      </div>
+      <p class="figcaption" id="offset-readout"></p>
+    </figure>
+
+    <p>Push the width up, or drag the handles into a tight bend. Once half the width is bigger than the radius of the bend (the dashed circle), the inner offset overshoots and folds back on itself, tying a little loop (in red). Filled with the <strong>nonzero</strong> rule, the fold is harmless: the loop lands inside the stroke anyway. Switch to <strong>even-odd</strong> and a hole appears there instead. <a href="../fill-rules/">Chapter 3</a> explains both rules. The folds are also a headache for <strong>Outline stroke</strong> commands, which have to cut those loops away to give you a clean shape.</p>
+    <p>There’s a deeper problem too: the offset of a Bézier curve generally isn’t a Bézier curve. No choice of control points traces it exactly. So renderers approximate. They split the path into pieces and fit simpler curves or straight lines to each piece’s offset, splitting again wherever the error is too big. It’s the same idea as the flattening at the end of chapter 1.</p>
+
+    <h2>Corners: miter, round and bevel</h2>
+    <p>Where two segments meet at a corner, their offsets don’t line up. On the outside of the corner they leave a wedge-shaped gap, and the <strong>join</strong> decides how to fill it. A <strong>miter</strong> extends both outer edges until they meet in a point. A <strong>round</strong> join fills the gap with a circle of diameter <code>w</code> centred on the corner. A <strong>bevel</strong> connects the two outer corners with a straight cut.</p>
+    <p>Miters have a catch: the sharper the corner, the further the point sticks out. If the two segments meet at an angle <code>θ</code>, the <strong>miter length</strong>, measured from the inner corner to the outer tip, is:</p>
+    <code class="formula">miter length = w / sin(θ/2)</code>
+    <p>At 90° that’s about 1.41 × <code>w</code>. At 10° it’s 11.5 × <code>w</code>: a spike eleven times longer than the line is thick. So renderers set a <strong>miter limit</strong>. If the miter length divided by <code>w</code> is above the limit, the corner falls back to a bevel. SVG and canvas use a limit of 4 by default, which works out to about 29°: any corner sharper than that gets beveled. PostScript and PDF default to 10, about 11.5°.</p>
+
+    <figure class="figure" id="fig-joins">
+      <div class="canvas-wrap"><canvas aria-label="Two line segments meeting at a draggable corner, stroked with the chosen join, showing the miter length and the spike removed by the miter limit"></canvas><span class="hint">Drag the corner</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="joins-mode"><button data-value="miter" class="on">Miter</button><button data-value="round">Round</button><button data-value="bevel">Bevel</button></span></div>
+        <div class="control"><label for="joins-width">Width</label><input type="range" id="joins-width" min="4" max="90" step="1" value="44"><output for="joins-width"></output></div>
+        <div class="control"><label for="joins-limit">Miter limit</label><input type="range" id="joins-limit" min="1" max="12" step="0.1" value="4"><output for="joins-limit"></output></div>
+      </div>
+      <p class="figcaption" id="joins-readout"></p>
+    </figure>
+
+    <p>Drag the corner until it’s sharper than the limit allows and the purple miter line turns red: the dashed wedge is the spike the renderer refused to draw. Some tools show the limit as an angle instead of a ratio. It’s the same setting: a limit of <code>L</code> bevels every corner sharper than <code>2 × asin(1/L)</code>.</p>
+
+    <h2>Ends: butt, round and square caps</h2>
+    <p>An open path has two loose ends, and the <strong>cap</strong> decides how they finish. A <strong>butt</strong> cap stops flat, exactly at the end point. A <strong>round</strong> cap adds a half circle, and a <strong>square</strong> cap adds half a square. Both reach <code>w/2</code> past the end.</p>
+
+    <figure class="figure" id="fig-caps">
+      <div class="canvas-wrap"><canvas aria-label="An open curve stroked with the chosen cap, with dashed outlines showing how far round and square caps extend past each end"></canvas><span class="hint">Drag the points</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="caps-mode"><button data-value="butt" class="on">Butt</button><button data-value="round">Round</button><button data-value="square">Square</button></span></div>
+        <div class="control"><label for="caps-width">Width</label><input type="range" id="caps-width" min="4" max="90" step="1" value="48"><output for="caps-width"></output></div>
+      </div>
+      <p class="figcaption" id="caps-readout"></p>
+    </figure>
+
+    <p>That extra length is easy to forget. A 100 px line with a 10 px stroke paints 110 px with round or square caps. It’s why an icon that fits its box perfectly with butt caps can poke out when you switch, and why, in SVG, a zero-length line shows up as a dot with round caps but vanishes with butt caps. That last trick comes back in a moment.</p>
+
+    <h2>Dashes get caps too</h2>
+    <p>A dashed stroke chops the path into pieces before stroking it. The <strong>dash array</strong> lists on and off lengths, measured along the path, and the <strong>dash offset</strong> slides the whole pattern along. Each dash is then stroked as a little open path of its own, so every dash gets two caps.</p>
+
+    <figure class="figure" id="fig-dashes">
+      <div class="canvas-wrap"><canvas aria-label="A draggable dashed curve, with the start of the same dash pattern unrolled onto a straight line below and tick marks where each dash starts and ends"></canvas><span class="hint">Drag the points</span></div>
+      <div class="controls">
+        <div class="control"><label for="dash-len">Dash</label><input type="range" id="dash-len" min="0" max="60" step="1" value="24"><output for="dash-len"></output></div>
+        <div class="control"><label for="dash-gap">Gap</label><input type="range" id="dash-gap" min="0" max="60" step="1" value="16"><output for="dash-gap"></output></div>
+        <div class="control"><label for="dash-width">Width</label><input type="range" id="dash-width" min="2" max="30" step="1" value="10"><output for="dash-width"></output></div>
+        <div class="control"><span class="segmented" id="dash-cap"><button data-value="butt" class="on">Butt</button><button data-value="round">Round</button><button data-value="square">Square</button></span></div>
+        <button class="btn" id="dash-play">Play</button>
+      </div>
+      <p class="figcaption" id="dashes-readout"></p>
+    </figure>
+
+    <p>The ticks on the unrolled strip mark where each dash officially starts and ends. With round or square caps, the paint spills past them: every dash grows by <code>w</code> and every gap shrinks by <code>w</code>. Set the dash to 0 and the caps are all that’s left, so round caps turn the line into a row of dots. That’s a common way to draw dotted lines in SVG. The marching ants around a selection are the same kind of pattern with its offset animated, which is what Play does.</p>
+
+    <h2>Inside, centre or outside</h2>
+    <p>Design tools let you choose where the stroke sits: <strong>centre</strong> (half inside the shape, half outside), <strong>inside</strong> or <strong>outside</strong>. SVG and canvas can only stroke along the centre, so tools emulate the other two. An inside stroke is a centre stroke of double width, clipped to the shape. An outside stroke is the same double-width stroke with the shape cut out of it, or simply painted underneath an opaque fill.</p>
+
+    <figure class="figure" id="fig-align">
+      <div class="canvas-wrap"><canvas aria-label="A closed shape with draggable points, stroked inside, centred or outside, with its path and painted bounding boxes"></canvas><span class="hint">Drag the points</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="align-mode"><button data-value="inside">Inside</button><button data-value="center" class="on">Centre</button><button data-value="outside">Outside</button></span></div>
+        <div class="control"><label for="align-width">Width</label><input type="range" id="align-width" min="2" max="60" step="1" value="24"><output for="align-width"></output></div>
+      </div>
+      <p class="figcaption" id="align-readout"></p>
+    </figure>
+
+    <p>Inside strokes never paint outside the shape’s outline, which is why many design tools default to them on rectangles and frames. A 120 × 40 button stays 120 × 40 when you give it a border, much like a CSS border under <code>box-sizing: border-box</code>. Centre and outside strokes add <code>w/2</code> or <code>w</code> on every side. When you export an inside or outside stroke to SVG, the exporter has to fake it as well, typically with a clip path or by converting the stroke into a filled outline.</p>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>A stroke is a filled shape: the region between two offset curves at ±<code>w/2</code> from the path.</li>
+      <li>Offsets of Béziers aren’t Béziers, and they fold on bends tighter than <code>w/2</code>. Renderers approximate them piece by piece and usually fill the result with the nonzero rule, so the folds don’t show.</li>
+      <li>Joins fill the gap at corners. The miter length is <code>w / sin(θ/2)</code>, and past the miter limit (4 in SVG and canvas, about 29°) a miter becomes a bevel.</li>
+      <li>Round and square caps reach <code>w/2</code> past the end of the path, and every dash gets them too.</li>
+      <li>SVG and canvas only stroke along the centre. Inside and outside strokes are double-width strokes, clipped.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../curves/"><small>Previous · Chapter 1</small><span>← How the pen tool draws curves</span></a>
+      <a class="next" href="../fill-rules/"><small>Next · Chapter 3</small><span>How a shape knows its inside →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="strokes.js"></script>
+</body>
+</html>
