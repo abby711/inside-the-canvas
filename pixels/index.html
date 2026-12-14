@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vectors to Pixels: Rasterisation and Anti-Aliasing | Inside the Canvas</title>
+  <meta name="description" content="Drag a triangle across a grid of big pixels and see how rasterisation works: jaggies, coverage anti-aliasing, scanline fills, blurry 1px lines, pixel snapping and gamma.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/pixels/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How vectors become pixels">
+  <meta property="og:description" content="An interactive explainer of rasterisation: pixel coverage, anti-aliasing, scanlines and pixel snapping.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/pixels/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 5 of 8<span class="long"> · Pixels</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 5 · Pixels</p>
+    <h1>How vectors become pixels</h1>
+    <p class="lede">Your screen can’t draw a triangle. All it can do is set the colour of a grid of tiny squares. Rasterisation is the step that decides which squares, and how much of each, and it’s the reason edges look smooth, jagged or blurry.</p>
+
+    <h2>A screen is a grid of squares</h2>
+    <p>Every vector shape ends up on a grid of pixels. Below, the grid is magnified so each pixel is a big square. Pixel (c, r) covers x from c to c + 1 and y from r to r + 1, so its centre sits at (c + ½, r + ½).</p>
+    <p>The simplest rule a rasteriser can follow is: <strong>light a pixel if its centre is inside the shape</strong>. The inside test is the winding number from <a href="../fill-rules/">chapter 3</a>, run once per pixel. Drag the corners and watch the slanted edges. Every pixel is all or nothing, so the edges turn into staircases, the <strong>jaggies</strong>, and the staircase jumps as the triangle moves by a fraction of a pixel. That’s <strong>aliasing</strong>: a smooth edge sampled at just one point per pixel.</p>
+
+    <figure class="figure" id="fig-grid">
+      <div class="canvas-wrap"><canvas aria-label="A draggable triangle over a 32 by 20 grid of magnified pixels. Pixels whose centre is inside the triangle are filled orange."></canvas><span class="hint">Drag the corners</span></div>
+      <div class="controls">
+        <button class="btn" id="grid-pixels" aria-pressed="true">Pixels</button>
+        <button class="btn" id="grid-centres" aria-pressed="true">Pixel centres</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="grid-count" aria-live="polite"></span><br>The count of lit pixels only roughly tracks the true area, and it jumps in whole pixels as you drag.</p>
+    </figure>
+
+    <p>When an edge passes exactly through a pixel centre, the rasteriser needs a tie-breaker. GPUs typically use a “top-left rule” so that two triangles sharing an edge never both draw the same pixel, and never both skip it.</p>
+
+    <h2>Anti-aliasing: measure the coverage</h2>
+    <p>The fix is to stop asking a yes-or-no question. Ask instead <em>how much</em> of the pixel the shape covers, and use that fraction, the <strong>coverage</strong>, as the pixel’s opacity. A pixel that’s 40% inside the triangle gets painted at 40%.</p>
+    <p>The easy way to estimate coverage is <strong>supersampling</strong>: test a small grid of sample points inside each pixel instead of only the centre, and count the hits.</p>
+    <code class="formula">coverage ≈ samples inside / (N × N)</code>
+    <p>With N × N samples a pixel can take N² + 1 different values, so 4 × 4 already gives 17 shades along an edge. Drag the probe onto an edge pixel to see its samples, then slide N up and watch the estimate settle.</p>
+
+    <figure class="figure" id="fig-aa">
+      <div class="canvas-wrap"><canvas aria-label="The triangle rasterised with coverage anti-aliasing. A draggable probe selects one pixel, shown zoomed in with its sample points, filled where they fall inside the triangle."></canvas><span class="hint">Drag the corners or the probe</span></div>
+      <div class="controls">
+        <div class="control"><label for="aa-n">Samples</label><input type="range" id="aa-n" min="1" max="16" step="1" value="4"><output for="aa-n"></output></div>
+        <button class="btn" id="aa-exact" aria-pressed="false">Exact area</button>
+      </div>
+      <p class="figcaption" id="aa-readout" aria-live="polite"></p>
+    </figure>
+
+    <p>Coverage can also be computed exactly: clip the shape to the pixel’s square and measure the area that’s left. The <strong>Exact area</strong> button does that with the Sutherland–Hodgman clipping algorithm. Font rasterisers such as FreeType, and Skia’s analytic anti-aliasing, compute exact area coverage too, with cleverer bookkeeping than clipping every pixel. GPUs usually take a handful of samples per pixel instead (multisample anti-aliasing, or MSAA).</p>
+
+    <h2>Filling a row at a time</h2>
+    <p>Testing every pixel against every edge is wasteful, so most fill rasterisers work in <strong>scanlines</strong>. For each row of pixels, take a horizontal line through the pixel centres, find where it crosses the shape’s edges, sort the crossings from left to right, and fill the runs (spans) between them.</p>
+    <p>The fill rule decides which runs to fill. Walking from the left, each crossing adds its edge’s direction, +1 or −1, to a running winding number. <strong>Nonzero</strong> fills wherever that number isn’t 0, and <strong>even-odd</strong> fills where it’s odd. This star is drawn in one stroke, so its middle has a winding number of 2: nonzero fills it and even-odd leaves a hole.</p>
+
+    <figure class="figure" id="fig-scan">
+      <div class="canvas-wrap"><canvas aria-label="A star drawn as a single self-crossing path, filled one pixel row at a time. The current scanline shows its edge crossings, their directions and the winding number between them."></canvas><span class="hint">Drag the points</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="scan-rule"><button data-value="nonzero" class="on">Nonzero</button><button data-value="evenodd">Even-odd</button></span></div>
+        <button class="btn" id="scan-play">Play</button>
+        <button class="btn" id="scan-step">Step</button>
+        <button class="btn" id="scan-reset">Reset</button>
+      </div>
+      <p class="figcaption" id="scan-readout" aria-live="polite"></p>
+    </figure>
+
+    <p>Real rasterisers don’t re-intersect every edge on every row. They keep an <strong>active edge table</strong>: the edges that span the current row, each with its current x. Moving down one row, each x steps by the edge’s Δx/Δy. Edges join the table at their top and leave at their bottom (blue above). Combine scanlines with coverage and you have an anti-aliased scanline rasteriser, roughly what many 2D graphics libraries run on the CPU.</p>
+
+    <h2>Why your 1px line looks blurry</h2>
+    <p>Here’s where design tools come in. Pixel rows run from one whole number to the next: row 10 covers y = 10 to y = 11. A 1px horizontal line <em>centred</em> on y = 10 covers y = 9.5 to 10.5, which is half of row 9 and half of row 10. With coverage anti-aliasing, that’s two rows at 50% grey instead of one row of solid ink. It looks soft and lighter than it should.</p>
+    <p>Slide the centre to y = 10.5 and the line fills row 10 exactly. In general, a stroke of odd width needs its centre on a half pixel, and an even width needs it on a whole pixel. Edges of filled shapes follow the same logic: a rectangle edge at x = 10.3 smears across two columns.</p>
+
+    <figure class="figure" id="fig-line">
+      <div class="canvas-wrap"><canvas aria-label="A horizontal line drawn over magnified pixel rows labelled with their y coordinates. The coverage of each row is shown as a percentage."></canvas></div>
+      <div class="controls">
+        <div class="control"><label for="line-y">Centre</label><input type="range" id="line-y" min="0" max="1" step="0.05" value="0"><output for="line-y"></output></div>
+        <div class="control"><span class="segmented" id="line-w"><button data-value="1" class="on">1px</button><button data-value="2">2px</button></span></div>
+        <button class="btn" id="line-snap" aria-pressed="false">Snap to pixels</button>
+      </div>
+      <p class="figcaption" id="line-readout" aria-live="polite"></p>
+    </figure>
+
+    <p>That’s why design tools can snap to the <strong>pixel grid</strong>. Figma, Sketch and Illustrator all have options that keep positions and sizes on whole pixels, so edges land on pixel boundaries. Strokes are the catch, because they’re centred on the path: a 1px centred stroke around a rectangle with whole-pixel bounds sits on half pixels again, while an inside or outside stroke on the same rectangle lands exactly on whole pixels.</p>
+    <p>High-density screens move the problem rather than remove it. On a 2× display one CSS pixel is two device pixels, so a 1px line is crisp at y = 10 and at y = 10.5, but not at y = 10.25.</p>
+
+    <h2>One more twist: gamma</h2>
+    <p>Coverage says how much of a pixel is covered. Turning that into a colour means blending the shape’s colour with what’s behind it, and <em>where</em> you do that arithmetic matters. Pixel values in sRGB aren’t proportional to light. Decoding a value back to light goes roughly like this:</p>
+    <code class="formula">light = ((value + 0.055) / 1.055)^2.4</code>
+    <p>So the value 50% gives out only about 21% of white’s light. Blending the stored values directly, which is how browsers composite pages and canvases, makes a half-covered pixel of black on white too dark, and the same pixel of white on black too dim. Dark strokes on light backgrounds look heavier and light strokes on dark backgrounds look thinner, which is one reason the same icon can look bolder in light mode than in dark mode. Blending in <strong>linear light</strong> (decode, blend, encode again) gets the brightness right.</p>
+
+    <figure class="figure" id="fig-gamma">
+      <div class="canvas-wrap"><canvas aria-label="The same anti-aliased line coverage blended two ways, in sRGB and in linear light, shown magnified and at real size."></canvas></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="gamma-mode"><button data-value="light" class="on">Dark on light</button><button data-value="dark">Light on dark</button></span></div>
+      </div>
+      <p class="figcaption" id="gamma-readout" aria-live="polite"></p>
+    </figure>
+
+    <p>Both panels use exactly the same coverage values; only the blending differs. Text is the awkward case. Blending small dark text in linear light can make it look spindly, so font renderers often apply their own gamma and contrast adjustments on top.</p>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>A rasteriser decides, for every pixel, how much of it the shape covers.</li>
+      <li>One sample per pixel gives jaggies. Coverage, from supersampling or exact area, gives smooth edges.</li>
+      <li>Fill rasterisers work row by row: find the edge crossings, then fill the spans the fill rule says are inside.</li>
+      <li>A 1px line is crisp only when its edges land on pixel boundaries, which is what pixel snapping is for.</li>
+      <li>Odd stroke widths want half-pixel centres, even widths want whole-pixel centres.</li>
+      <li>Blending coverage in sRGB or in linear light changes how heavy edges look.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../booleans/"><small>Previous · Chapter 4</small><span>← How shapes merge: union, subtract, intersect</span></a>
+      <a class="next" href="../auto-layout/"><small>Next · Chapter 6</small><span>How auto-layout sizes things →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="pixels.js"></script>
+</body>
+</html>
