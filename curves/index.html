@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How the Pen Tool Draws Curves: Bézier Curves, Explained Interactively | Inside the Canvas</title>
+  <meta name="description" content="Drag the points and see how design tools like Figma and Illustrator draw smooth curves: linear interpolation, de Casteljau's algorithm, cubic Bézier handles, smooth vs corner points, and why a circle is only an approximation.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/curves/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How the pen tool draws curves">
+  <meta property="og:description" content="An interactive explainer of Bézier curves, the maths behind every design tool's pen tool.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/curves/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 1 of 8<span class="long"> · Curves</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 1 · Curves</p>
+    <h1>How the pen tool draws curves</h1>
+    <p class="lede">Every shape in Figma, Illustrator or Nila, from a logo to a speech bubble, is built from one idea: a point sliding between other points. Drag the dots below and watch it happen.</p>
+
+    <h2>It starts with a straight line</h2>
+    <p>Pick two points, <span class="c1">P₀</span> and <span class="c1">P₁</span>. Now imagine a third point that starts at P₀ and walks to P₁. If it has covered a fraction <code>t</code> of the way (0 at the start, 1 at the end) its position is:</p>
+    <code class="formula">B(t) = (1 − t)·P₀ + t·P₁</code>
+    <p>That's <strong>linear interpolation</strong>, or "lerp". It's the only operation you need for the rest of this chapter.</p>
+
+    <figure class="figure" id="fig-lerp">
+      <div class="canvas-wrap"><canvas aria-label="Two draggable points with a third point moving between them"></canvas><span class="hint">Drag the points</span></div>
+      <div class="controls">
+        <div class="control"><label for="lerp-t">t</label><input type="range" id="lerp-t" min="0" max="1" step="0.001" value="0.35"><output for="lerp-t"></output></div>
+        <button class="btn" id="lerp-play">Play</button>
+      </div>
+    </figure>
+
+    <h2>Lerp the lerps</h2>
+    <p>Add a third point. Now run two lerps at the same time, P₀→P₁ and P₁→P₂, and then lerp between <em>those</em> two moving points. The final point no longer travels in a straight line. It sweeps out a smooth curve.</p>
+    <p>This trick of repeatedly lerping until one point remains is <strong>de Casteljau's algorithm</strong>, worked out at Citroën in 1959. Pierre Bézier at Renault popularised the same curves for car bodies, and they ended up with his name. With three points you get a <strong>quadratic Bézier</strong>, the kind TrueType fonts use.</p>
+
+    <figure class="figure" id="fig-quad">
+      <div class="canvas-wrap"><canvas aria-label="Quadratic Bézier construction with three draggable points"></canvas><span class="hint">Drag the points</span></div>
+      <div class="controls">
+        <div class="control"><label for="quad-t">t</label><input type="range" id="quad-t" min="0" max="1" step="0.001" value="0.5"><output for="quad-t"></output></div>
+        <button class="btn" id="quad-play">Play</button>
+        <button class="btn" id="quad-trail" aria-pressed="true">Show curve</button>
+      </div>
+    </figure>
+
+    <h2>Four points: the curve every tool uses</h2>
+    <p>Design tools, SVG, PDF and CSS all use the <strong>cubic Bézier</strong>: two end points (anchors) and two control points (handles). Three rounds of lerping. Written out, it looks scarier than it is:</p>
+    <code class="formula">B(t) = (1−t)³·P₀ + 3(1−t)²t·P₁ + 3(1−t)t²·P₂ + t³·P₃</code>
+    <p>The four weights always add up to 1, so the curve is a weighted average of the four points. That's why it always stays inside the shape you get by connecting them (the <em>convex hull</em>), and why it starts heading straight toward P₁ and arrives coming from P₂.</p>
+
+    <figure class="figure" id="fig-cubic">
+      <div class="canvas-wrap"><canvas aria-label="Cubic Bézier construction with four draggable points"></canvas><span class="hint">Drag any point</span></div>
+      <div class="controls">
+        <div class="control"><label for="cubic-t">t</label><input type="range" id="cubic-t" min="0" max="1" step="0.001" value="0.5"><output for="cubic-t"></output></div>
+        <button class="btn" id="cubic-play">Play</button>
+        <button class="btn" id="cubic-hull" aria-pressed="false">Convex hull</button>
+        <button class="btn" id="cubic-weights" aria-pressed="false">Weights</button>
+      </div>
+      <p class="figcaption" id="cubic-caption"></p>
+    </figure>
+
+    <h2>What the pen tool is really doing</h2>
+    <p>When you click and drag with the pen tool, you place an anchor and pull out its two handles. The handle you drag is the incoming curve's P₂ and the mirrored one is the next curve's P₁. A path is just a chain of cubics that share end points.</p>
+    <p>Whether the joint looks smooth depends on the handles. A <strong>smooth point</strong> keeps both handles on one straight line through the anchor, so the curve leaves in exactly the direction it arrived (mathematicians call this G1 continuity). A <strong>corner point</strong> lets the handles move independently. Holding <kbd>Alt</kbd> while dragging a handle in most tools breaks the link.</p>
+
+    <figure class="figure" id="fig-pen">
+      <div class="canvas-wrap"><canvas aria-label="A path made of two cubic curves with a middle anchor that can be smooth or a corner"></canvas><span class="hint">Drag anchors and handles</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="pen-mode"><button data-value="mirrored" class="on">Mirrored</button><button data-value="smooth">Smooth</button><button data-value="corner">Corner</button></span></div>
+        <span class="readout" id="pen-angle"></span>
+      </div>
+      <p class="figcaption"><strong>Mirrored</strong> keeps both handles the same length and direction. <strong>Smooth</strong> keeps the direction but lets the lengths differ. <strong>Corner</strong> lets them do anything, which gives you a sharp kink.</p>
+    </figure>
+
+    <h2>A circle is a lie (a very good one)</h2>
+    <p>No cubic Bézier can trace a perfect circle, because a circle isn't a polynomial curve. Every design tool fakes it with four quarter arcs. Each arc's handles stick out <code>k × radius</code> from its anchors, and the magic number is <code>k ≈ 0.5523</code>, which keeps the error under 0.03% of the radius. Slide <code>k</code> away from it and the circle turns into a diamond or a squircle. The red line shows the error, magnified 50×.</p>
+
+    <figure class="figure" id="fig-circle">
+      <div class="canvas-wrap"><canvas aria-label="A circle approximated by four cubic Bézier arcs, with adjustable handle length"></canvas></div>
+      <div class="controls">
+        <div class="control"><label for="circle-k">k</label><input type="range" id="circle-k" min="0" max="1" step="0.0001" value="0.5523"><output for="circle-k"></output></div>
+        <button class="btn" id="circle-reset">Back to 0.5523</button>
+        <span class="readout" id="circle-err"></span>
+      </div>
+    </figure>
+
+    <h2>Screens can't draw curves</h2>
+    <p>Here's the last secret: under the hood, renderers usually don't draw curves at all. They chop each curve into short straight lines, small enough that you can't tell. This is called <strong>flattening</strong>. A good renderer subdivides only where the curve bends a lot, splitting at <code>t = 0.5</code> with de Casteljau until each piece is within a tolerance, often a quarter of a pixel.</p>
+
+    <figure class="figure" id="fig-flatten">
+      <div class="canvas-wrap"><canvas aria-label="A cubic curve flattened into straight segments with an adjustable tolerance"></canvas><span class="hint">Drag the points</span></div>
+      <div class="controls">
+        <div class="control"><label for="flat-tol">Tolerance</label><input type="range" id="flat-tol" min="0" max="1" step="0.01" value="0.55"><output for="flat-tol"></output></div>
+        <span class="readout" id="flat-count"></span>
+      </div>
+      <p class="figcaption">Each dot is where the curve gets cut. Tight bends get more cuts and flat stretches get fewer. Once the lines are there, the next job is turning them into pixels, which is <a href="../pixels/">chapter 5</a>.</p>
+    </figure>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>A Bézier curve is nothing more than lerps of lerps.</li>
+      <li>The pen tool places anchors (P₀, P₃) and handles (P₁, P₂). A path is a chain of cubics.</li>
+      <li>Smooth points keep their handles on one line, and corner points don't.</li>
+      <li>Circles are four cubics with handles at 0.5523 × radius.</li>
+      <li>Renderers flatten curves into tiny straight lines before drawing them.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="next" href="../strokes/"><small>Next · Chapter 2</small><span>How a line gets its thickness →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="curves.js"></script>
+</body>
+</html>
