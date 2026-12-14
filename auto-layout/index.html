@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How Auto-Layout Works: Hug vs Fill, Gap and Flexbox | Inside the Canvas</title>
+  <meta name="description" content="Resize a frame and watch auto-layout work: padding, gap, distribution, hug vs fill vs fixed sizing, min/max clamping, nested frames and the matching CSS flexbox.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/auto-layout/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How auto-layout sizes things">
+  <meta property="og:description" content="An interactive explainer of auto-layout: padding, gap, hug, fill and fixed sizing, and the two passes that lay out every frame.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/auto-layout/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 6 of 8<span class="long"> · Auto-layout</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 6 · Auto-layout</p>
+    <h1>How auto-layout sizes things</h1>
+    <p class="lede">Auto-layout turns a frame into a tiny layout engine. You describe padding, gaps and how each layer should size itself, and the tool works out every position. Underneath, it’s two quick walks over the layer tree, and you can watch both below.</p>
+
+    <h2>A frame, a direction and a few numbers</h2>
+    <p>An auto-layout frame lines its children up in a row (<strong>horizontal</strong>) or a column (<strong>vertical</strong>). That direction is the <strong>primary axis</strong>, and the other one is the <strong>counter axis</strong>. Everything else is a handful of numbers. <strong>Padding</strong> keeps the children away from the frame’s edges, and the <strong>gap</strong> separates them from each other.</p>
+    <p>Two more settings decide what happens to spare room. <strong>Distribution</strong> works along the primary axis: pack the children at the start, centre or end, or spread them out with <strong>space between</strong>. <strong>Alignment</strong> works across it: line the children up along one side or the middle, or stretch them to fill the frame.</p>
+
+    <figure class="figure" id="fig-playground">
+      <div class="canvas-wrap"><canvas aria-label="An auto-layout frame with three children, A, B and C. Drag its bottom-right corner to resize it. Padding is shaded and gaps are striped, each labelled with its size in pixels."></canvas><span class="hint">Drag the corner</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="pg-dir" aria-label="Direction"><button data-value="horizontal" class="on">Horizontal</button><button data-value="vertical">Vertical</button></span></div>
+        <div class="control" style="flex-wrap: wrap"><label id="pg-dist-l">Distribute</label><span class="segmented" id="pg-dist" aria-labelledby="pg-dist-l"><button data-value="start" class="on">Start</button><button data-value="center">Center</button><button data-value="end">End</button><button data-value="space-between">Between</button></span></div>
+        <div class="control" style="flex-wrap: wrap"><label id="pg-align-l">Align</label><span class="segmented" id="pg-align" aria-labelledby="pg-align-l"><button data-value="start">Start</button><button data-value="center" class="on">Center</button><button data-value="end">End</button><button data-value="stretch">Stretch</button></span></div>
+        <div class="control"><label for="pg-gap">Gap</label><input type="range" id="pg-gap" min="0" max="48" step="1" value="12"><output for="pg-gap"></output></div>
+        <div class="control"><label for="pg-padh">Padding ↔</label><input type="range" id="pg-padh" min="0" max="48" step="1" value="16"><output for="pg-padh"></output></div>
+        <div class="control"><label for="pg-padv">Padding ↕</label><input type="range" id="pg-padv" min="0" max="48" step="1" value="16"><output for="pg-padv"></output></div>
+        <div class="control"><label id="pg-w-l">Width</label><span class="segmented" id="pg-w" aria-labelledby="pg-w-l"><button data-value="fixed" class="on">Fixed</button><button data-value="hug">Hug</button></span></div>
+        <div class="control"><label id="pg-h-l">Height</label><span class="segmented" id="pg-h" aria-labelledby="pg-h-l"><button data-value="fixed" class="on">Fixed</button><button data-value="hug">Hug</button></span></div>
+        <button class="btn" id="pg-spacing" aria-pressed="true">Show spacing</button>
+      </div>
+      <p class="figcaption" id="pg-read"></p>
+    </figure>
+
+    <h2>The arithmetic is mostly subtraction</h2>
+    <p>Take a horizontal frame. The room its children can use is the frame’s width minus the left and right padding. Take away every child’s width and every gap, and whatever remains is the <strong>leftover</strong>. Distribution only decides where that leftover goes:</p>
+    <code class="formula">inner    = width − padding.left − padding.right
+leftover = inner − (sum of child widths) − gap × (n − 1)
+offset   = 0 (start), leftover ÷ 2 (center) or leftover (end)
+first x  = padding.left + offset</code>
+    <p>Space between is the odd one out. It ignores the gap setting and puts <code>leftover ÷ (n − 1)</code> between each pair instead (in Figma, that’s a gap set to Auto). Alignment does the same subtraction on the counter axis, once per child.</p>
+    <p>When the leftover goes negative, the children don’t fit. Auto-layout doesn’t squash them. They spill out, and the distribution decides which way: packed at the start they spill off the end, centred they spill both ways, and packed at the end they spill off the start. Drag the corner in until it happens.</p>
+
+    <h2>Fixed, hug or fill</h2>
+    <p>Each child also says how big it wants to be, separately for each axis. <strong>Fixed</strong> is a number you typed. <strong>Hug contents</strong> means “just big enough for what’s inside me”: a text layer’s text, or a frame’s own children. <strong>Fill container</strong> means “whatever’s left”. Every fill child on the primary axis gets an equal share of the space the others didn’t take:</p>
+    <code class="formula">free  = inner − (fixed and hug widths) − gaps
+share = free ÷ (number of fill children)</code>
+    <p>Min and max widths make it more interesting. If a fill child’s share is bigger than its max, it stops at the max, and the space it couldn’t use goes back into the pot for the others. A min works the other way round. This freeze-and-share-again loop is the same one CSS flexbox uses to resolve flexible lengths.</p>
+
+    <figure class="figure" id="fig-sizing">
+      <div class="canvas-wrap"><canvas aria-label="A horizontal frame with three children. Each child can be fixed, hug or fill; fill children share the free space equally, subject to min and max widths. Drag the frame’s right edge to resize it."></canvas><span class="hint">Click a child · drag the edge</span></div>
+      <div class="controls">
+        <button class="btn" id="size-a">A: Fixed</button>
+        <button class="btn" id="size-b">B: Fill</button>
+        <button class="btn" id="size-c">C: Fill</button>
+        <div class="control"><label for="size-bmax">B max</label><input type="range" id="size-bmax" min="24" max="300" step="1" value="300"><output for="size-bmax"></output></div>
+        <div class="control"><label for="size-cmin">C min</label><input type="range" id="size-cmin" min="0" max="300" step="1" value="0"><output for="size-cmin"></output></div>
+      </div>
+      <p class="figcaption" id="sizing-explain"></p>
+    </figure>
+    <p>Blue children are <span class="c1">fixed</span>, green ones <span class="c3">hug</span> and orange ones <span class="c2">fill</span>. Give B a max and watch C pick up the slack. When a share gets clamped, a dashed outline shows the share it would have had.</p>
+
+    <h2>Hug: sizes go up, positions come down</h2>
+    <p>Hugging creates a chicken-and-egg problem. A frame can’t place its children until it knows its own size, but a hugging frame’s size depends on its children. Layout engines get out of it by walking the layer tree twice.</p>
+    <p>The <strong>measure pass</strong> goes bottom-up. Every layer reports the size it would like: fixed layers report their number, text reports the size of its text, and a hugging frame adds its children up along its direction (plus padding and gaps) and takes the biggest one across it. The <strong>arrange pass</strong> then goes top-down. Now every frame knows its real size, so it can share out fill space and work out positions, and each child does the same for its own children.</p>
+
+    <figure class="figure" id="fig-hug">
+      <div class="canvas-wrap"><canvas aria-label="A card that hugs its contents: a button made of an icon and a text label, and a caption line. Changing the label’s length grows the button and the card. The current step of the measure or arrange pass is highlighted."></canvas></div>
+      <div class="controls">
+        <div class="control"><label for="hug-len">Text</label><input type="range" id="hug-len" min="1" max="28" step="1" value="12"><output for="hug-len"></output></div>
+        <div class="control"><span class="segmented" id="hug-pass" aria-label="Pass"><button data-value="measure" class="on">Measure ↑</button><button data-value="arrange">Arrange ↓</button></span></div>
+        <div class="control"><label for="hug-step">Step</label><input type="range" id="hug-step" min="1" max="5" step="1" value="5"><output for="hug-step"></output></div>
+        <button class="btn" id="hug-play">Play</button>
+      </div>
+      <p class="figcaption" id="hug-explain" aria-live="polite"></p>
+    </figure>
+    <p>Lengthen the text and the size ripples upward: label, then button, then card. Positions never travel up. A child doesn’t need to know where it is to know how big it is, which is exactly why two passes are enough.</p>
+    <p>Real engines need one more trick for text. Once text wraps, its height depends on its width, so the measure pass sometimes has to ask “how tall would you be at this width?”. The two-pass shape stays the same.</p>
+
+    <h2>Nesting: fill and hug all the way down</h2>
+    <p>Real designs are frames inside frames. This product card is a vertical frame holding an image, a horizontal title row and a horizontal row of buttons. Nothing new is needed: the measure pass bubbles hug sizes up through every level, and the arrange pass pushes fill sizes down through every level.</p>
+    <p>Drag the card’s edge. The image and both rows fill the card, so they follow it. Inside the title row, the title fills while the price hugs, so only the title stretches. Click a layer (or its button below) to switch its width between fixed, hug and fill, and see where the chain breaks.</p>
+
+    <figure class="figure" id="fig-nest">
+      <div class="canvas-wrap"><canvas aria-label="A product card built from nested auto-layout frames: an image, a title row with a title and a price, and a row with two buttons. Drag the card’s right edge to resize it; click a layer to change its width sizing."></canvas><span class="hint">Drag the edge · click a layer</span></div>
+      <div class="controls" id="nest-layers">
+        <button class="btn" data-id="Card">Card: Fixed</button>
+        <button class="btn" data-id="Image">Image: Fill</button>
+        <button class="btn" data-id="Title row">Title row: Fill</button>
+        <button class="btn" data-id="Title">Title: Fill</button>
+        <button class="btn" data-id="Price">Price: Hug</button>
+        <button class="btn" data-id="Actions">Actions: Fill</button>
+        <button class="btn" data-id="Save">Save: Fill</button>
+        <button class="btn" data-id="Buy">Buy: Fill</button>
+      </div>
+      <p class="figcaption" id="nest-note" aria-live="polite"></p>
+    </figure>
+    <p>One combination can’t work: a child that fills a frame that hugs it along the same axis. The frame waits for the child, and the child waits for the frame. Figma, for one, switches the parent to Fixed when you ask a child to fill. This engine keeps the parent hugging and lets the child hug instead. Across the counter axis there’s no loop, because the frame can hug its widest child and the others can stretch to match. Try setting the card to Hug.</p>
+
+    <h2>The same thing in CSS</h2>
+    <p>Auto-layout and CSS flexbox are close cousins, so most settings translate line by line. Direction is <code>flex-direction</code>, gap is <code>gap</code>, distribution is <code>justify-content</code>, alignment is <code>align-items</code>, fill is <code>flex: 1</code> and hug is <code>fit-content</code>.</p>
+    <p>Below is the playground frame again (it’s the same frame, so changes here show up there too). The solid boxes come from this page’s layout engine. The dashed purple outlines are your browser laying out the CSS underneath them, with real flexbox. When the two agree, the outlines sit exactly on the boxes.</p>
+
+    <figure class="figure" id="fig-css">
+      <div class="canvas-wrap"><canvas aria-label="The playground frame drawn by this page’s layout engine, with the browser’s own flexbox layout of the generated CSS outlined on top. Click a child to change its sizing; drag the corner to resize."></canvas><span class="hint">Click a child · drag the corner</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="css-dir" aria-label="Direction"><button data-value="horizontal" class="on">Row</button><button data-value="vertical">Column</button></span></div>
+        <div class="control" style="flex-wrap: wrap"><label id="css-dist-l">Justify</label><span class="segmented" id="css-dist" aria-labelledby="css-dist-l"><button data-value="start" class="on">Start</button><button data-value="center">Center</button><button data-value="end">End</button><button data-value="space-between">Between</button></span></div>
+        <div class="control" style="flex-wrap: wrap"><label id="css-align-l">Align</label><span class="segmented" id="css-align" aria-labelledby="css-align-l"><button data-value="start">Start</button><button data-value="center" class="on">Center</button><button data-value="end">End</button><button data-value="stretch">Stretch</button></span></div>
+        <div class="control"><label for="css-gap">Gap</label><input type="range" id="css-gap" min="0" max="48" step="1" value="12"><output for="css-gap"></output></div>
+        <button class="btn" id="css-a">A: Fixed</button>
+        <button class="btn" id="css-b">B: Fixed</button>
+        <button class="btn" id="css-c">C: Fixed</button>
+        <button class="btn" id="css-naive" aria-pressed="false">Naive CSS</button>
+        <span class="readout" id="css-match"></span>
+      </div>
+      <code class="formula" id="css-code" style="margin: 0; border-radius: 0; border-top: 1px solid var(--border)"></code>
+    </figure>
+
+    <p>“Close cousins” isn’t “twins”, though. These are the places the mapping needs help, and the reason each line of the CSS above is there. Switch on <strong>Naive CSS</strong> to drop the fixes, then pick Stretch, or squeeze the frame until the children no longer fit (try it with Between too), and watch the browser disagree.</p>
+    <ul>
+      <li><strong>Fixed and hug children need <code>flex-shrink: 0</code>.</strong> Flexbox shrinks items that don’t fit. Auto-layout lets them overflow.</li>
+      <li><strong>Fill children need <code>min-width: 0</code></strong> (<code>min-height</code> in a column). By default a flex item won’t shrink below its content, and a fill layer will.</li>
+      <li><strong>Space between replaces the gap.</strong> CSS keeps <code>gap</code> as a minimum and adds the leftover on top, so the code sets <code>gap: 0</code>.</li>
+      <li><strong>Stretch belongs to the child in Figma.</strong> You set a child’s counter axis to Fill container. In CSS, <code>align-items: stretch</code> only stretches children whose size on that axis is <code>auto</code>, so the code leaves those sizes out.</li>
+      <li><strong>Sizes include padding</strong>, hence <code>box-sizing: border-box</code>. Strokes are different again: design tools usually draw them without letting them take up space (Figma has a setting for it), while a CSS border always does.</li>
+    </ul>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>An auto-layout frame is a row or column of children: padding around them, gaps between them, and distribution and alignment for the spare room.</li>
+      <li>Fixed is a number, hug comes from the contents, and fill shares the free space equally.</li>
+      <li>Min and max clamp a fill child, and the space it couldn’t use is shared out again.</li>
+      <li>Layout takes two passes: measure goes bottom-up and works out sizes, arrange goes top-down and works out positions.</li>
+      <li>Children that don’t fit overflow. Auto-layout never squashes them.</li>
+      <li>It maps onto flexbox almost one to one, once you add <code>flex-shrink: 0</code>, <code>min-width: 0</code> and <code>box-sizing: border-box</code>.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../pixels/"><small>Previous · Chapter 5</small><span>← How vectors become pixels</span></a>
+      <a class="next" href="../snapping/"><small>Next · Chapter 7</small><span>How smart guides snap →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="auto-layout.js"></script>
+</body>
+</html>
