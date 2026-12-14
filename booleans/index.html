@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How Boolean Operations Work: Union, Subtract, Intersect | Inside the Canvas</title>
+  <meta name="description" content="Drag two shapes and take a boolean operation apart: find the crossings, split and classify the outlines, stitch the result, and see why shared edges break naive code.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/booleans/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How shapes merge: union, subtract, intersect">
+  <meta property="og:description" content="An interactive explainer of vector boolean operations, from edge crossings to robust geometry.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/booleans/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+  <style>
+    /* Chapter-local: the keep/discard table, and four-way segmented controls that wrap on phones. */
+    .rules-wrap { overflow-x: auto; margin-bottom: 24px; }
+    .rules { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+    .rules th, .rules td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    .rules thead th { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    .rules tbody th { font-weight: 700; white-space: nowrap; }
+    @media (max-width: 460px) {
+      .segmented.four { display: grid; grid-template-columns: 1fr 1fr; border-radius: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 4 of 8<span class="long"> · Booleans</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 4 · Booleans</p>
+    <h1>How shapes merge: union, subtract, intersect</h1>
+    <p class="lede">Union, Subtract, Intersect and Exclude feel like one-click magic. Underneath, most engines follow the same three steps: find where the outlines cross, decide which pieces to keep, and stitch them back together. Drag the shapes and take it apart.</p>
+
+    <h2>Four ways to combine two shapes</h2>
+    <p>Select two shapes, pick an operation, and the tool replaces them with one new outline. <strong>Union</strong> keeps everything that’s in either shape. <strong>Subtract</strong> cuts one shape out of the other (here, <span class="c4">B</span> out of <span class="c1">A</span>; in most tools the shape on top does the cutting). <strong>Intersect</strong> keeps only the overlap. <strong>Exclude</strong> keeps what’s in exactly one of them, so the overlap becomes a hole.</p>
+    <p>These are the set operations from Venn diagrams, applied to areas, and they obey the same arithmetic. That gives a handy check on any implementation: the union’s area must equal A + B minus the overlap. The readout does that sum live, using this page’s own boolean code.</p>
+
+    <figure class="figure" id="fig-ops">
+      <div class="canvas-wrap"><canvas aria-label="A draggable circle A and star B combined with the selected boolean operation. The result is filled orange and the original outlines are dashed."></canvas><span class="hint">Drag squares to move, dots to resize</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented four" id="ops-mode"><button data-value="union" class="on">Union</button><button data-value="subtract">Subtract</button><button data-value="intersect">Intersect</button><button data-value="exclude">Exclude</button></span></div>
+        <div class="control"><span class="segmented" id="ops-shape"><button data-value="star" class="on">Star</button><button data-value="square">Square</button></span></div>
+      </div>
+      <p class="figcaption" id="ops-area" aria-live="polite"></p>
+    </figure>
+
+    <p>The result is a new path, and it can have several separate outlines, called <strong>contours</strong>. Pull the star so that only two tips overlap the circle and Intersect returns two islands. Grow the circle until it swallows the star and Subtract gives you a ring: one contour for the outside, and one running the opposite way for the hole.</p>
+
+    <h2>Step 1: find where the outlines cross</h2>
+    <p>Outlines are made of curves, and comparing curves is fiddly. The simplest approach borrows the renderer’s trick from <a href="../curves/">chapter 1</a>: <strong>flatten</strong> each curve into short straight edges. Now both shapes are polygons, and the question becomes: where does an edge of A cross an edge of B?</p>
+    <p>Write one edge as P + t·r and the other as Q + u·s, where t and u run from 0 to 1. Setting them equal and taking the 2D cross product (×) with s, then with r, gives both parameters:</p>
+    <code class="formula">t = (Q − P) × s / (r × s)
+u = (Q − P) × r / (r × s)</code>
+    <p>The edges cross if both t and u land between 0 and 1. If r × s is zero, the edges are parallel and there’s no single answer. Hold that thought; it comes back at the end.</p>
+
+    <figure class="figure" id="fig-cross">
+      <div class="canvas-wrap"><canvas aria-label="The circle and star flattened into polygons, with every point where an edge of one crosses an edge of the other marked"></canvas><span class="hint">Drag the shapes</span></div>
+      <div class="controls">
+        <div class="control"><label for="cross-tol">Flatten tolerance</label><input type="range" id="cross-tol" min="0" max="1" step="0.01" value="0.4"><output for="cross-tol"></output></div>
+        <button class="btn" id="cross-verts" aria-pressed="true">Vertices</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="cross-count" aria-live="polite"></span><br>Edges with a crossing are drawn heavier. Lower the tolerance and the circle gets more edges: more pairs to test, and crossings closer to the true curve.</p>
+    </figure>
+
+    <p>Testing every edge of A against every edge of B costs n × m checks. A bounding-box test throws most pairs out cheaply, and production engines go further with sweep lines or spatial indexes, so they only compare edges that are near each other. Many engines also skip flattening and intersect the Bézier curves directly, so the result keeps its curves. Flattening keeps the maths on this page to straight lines.</p>
+
+    <h2>Step 2: cut the outlines and sort the pieces</h2>
+    <p>Now cut both outlines at every crossing. Between two neighbouring crossings, a piece of A’s outline can’t change sides: it’s either entirely inside B or entirely outside, because switching would take another crossing. So one test per piece is enough. Take the point halfway along the piece and ask whether it’s inside the other shape, using the winding number from <a href="../fill-rules/">chapter 3</a>.</p>
+    <p>Pieces that lie inside the other shape are <span class="c3">green</span> below. Each crossing swaps sides, so the colours alternate as you go round either outline.</p>
+
+    <figure class="figure" id="fig-classify">
+      <div class="canvas-wrap"><canvas aria-label="Both outlines cut at their crossings. Each piece is coloured green if its midpoint is inside the other shape, and blue or purple if it is outside."></canvas><span class="hint">Drag the shapes</span></div>
+      <div class="controls">
+        <button class="btn" id="classify-labels" aria-pressed="true">Labels</button>
+        <span class="readout" id="classify-count" aria-live="polite"></span>
+      </div>
+      <p class="figcaption"><span class="c1">Blue</span>: a piece of A outside B. <span class="c4">Purple</span>: a piece of B outside A. <span class="c3">Green</span>: inside the other shape. The small circle on each piece is the point that gets tested.</p>
+    </figure>
+
+    <p>With every piece labelled, each operation is just a rule about which pieces to keep:</p>
+    <div class="rules-wrap">
+      <table class="rules">
+        <thead><tr><th scope="col">Operation</th><th scope="col">Keep from A</th><th scope="col">Keep from B</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Union</th><td>outside B</td><td>outside A</td></tr>
+          <tr><th scope="row">Intersect</th><td><span class="c3">inside</span> B</td><td><span class="c3">inside</span> A</td></tr>
+          <tr><th scope="row">Subtract (A − B)</th><td>outside B</td><td><span class="c3">inside</span> A, walked backwards</td></tr>
+          <tr><th scope="row">Exclude</th><td colspan="2">everything: the union’s outline, plus the intersection’s outline walked backwards</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Subtract walks B’s pieces backwards because they become part of A’s new boundary with the inside on their other side, which is exactly what a hole looks like under the nonzero rule: a contour running the opposite way. Exclude is union minus intersect, so it keeps the union’s outline and adds the intersection’s outline reversed. Inside the overlap the two outlines wind in opposite directions, so their winding numbers cancel to zero and the overlap turns into a hole.</p>
+
+    <h2>Step 3: stitch the pieces back together</h2>
+    <p>The kept pieces are loose bits of outline, but their ends meet at the crossings. Both shapes run clockwise, so at every crossing exactly one kept piece arrives and one leaves. That makes the walk simple: start on any kept piece, follow it to its end, carry on with the kept piece that starts there, and stop when you’re back at the start. That’s one contour. Repeat until every kept piece is used. Exclude walks its two outlines separately.</p>
+
+    <figure class="figure" id="fig-stitch">
+      <div class="canvas-wrap"><canvas aria-label="The kept pieces walked one after another from crossing to crossing to rebuild the result's contours. Discarded pieces are grey and dashed."></canvas><span class="hint">Drag the shapes</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented four" id="stitch-op"><button data-value="union" class="on">Union</button><button data-value="subtract">Subtract</button><button data-value="intersect">Intersect</button><button data-value="exclude">Exclude</button></span></div>
+        <button class="btn" id="stitch-play">Play</button>
+        <button class="btn" id="stitch-step">Step</button>
+        <button class="btn" id="stitch-reset">Reset</button>
+      </div>
+      <p class="figcaption" id="stitch-walk" aria-live="polite"></p>
+    </figure>
+
+    <p>This is close to the classic polygon clippers. Weiler–Atherton (1977) and Greiner–Hormann (1998) label each crossing as an entry or an exit instead of classifying pieces, but they walk the result in the same way. Paper.js, an open-source vector library, splits paths at their intersections and uses winding numbers to decide which curves to keep, much like this page.</p>
+
+    <h2>Why booleans are hard</h2>
+    <p>Everything so far assumes the outlines cross cleanly, like an X. Real documents are full of shapes that don’t: a rectangle snapped flush against another, icons drawn on a pixel grid, two copies of the same path. These are <strong>degenerate</strong> cases, and they break the algorithm’s assumptions one by one:</p>
+    <ul>
+      <li><strong>Shared edges.</strong> Parallel edges make r × s zero, so the crossing formula has no answer, even though the outlines overlap along a whole stretch.</li>
+      <li><strong>Touching vertices.</strong> A corner sitting exactly on the other outline is found once by each edge that meets there, or the outlines touch without changing sides at all.</li>
+      <li><strong>Pieces on the line.</strong> A piece lying along the other outline has its test point on that outline, so “inside or outside?” is a coin toss, and the two shapes can toss differently.</li>
+      <li><strong>Near-parallel edges and rounding.</strong> A crossing between nearly parallel edges is very sensitive to tiny errors, and every computed crossing is rounded. Later tests can contradict earlier ones.</li>
+    </ul>
+    <p>Drag B against A below. It snaps flush, the way smart guides do (<a href="../snapping/">chapter 7</a>), which is exactly how designers create these cases every day. Then compare the naive version of the three steps with the nudged one.</p>
+
+    <figure class="figure" id="fig-degen">
+      <div class="canvas-wrap"><canvas aria-label="Square A and rectangle B sharing part of an edge. Red marks show where a naive boolean algorithm goes wrong; the nudge toggle fixes it."></canvas><span class="hint">Drag B</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="degen-op"><button data-value="union" class="on">Union</button><button data-value="subtract">Subtract</button><button data-value="intersect">Intersect</button></span></div>
+        <button class="btn" id="degen-robust" aria-pressed="false">Nudge B</button>
+      </div>
+      <p class="figcaption" id="degen-status" aria-live="polite"></p>
+    </figure>
+
+    <p>In naive mode, A’s piece and B’s piece run along the same line, and the inside test calls one of them inside and the other outside. The walk then reaches a crossing where no kept piece starts and has to give up. Here it fails visibly: Union leaves a stray zero-width seam through the middle of the shape, and Intersect returns a zero-width sliver instead of nothing. Subtract comes out right, but only because the renderer closes the broken contour for it. Other implementations drop a contour or crash. Snap B’s top edge flush with A’s as well, and the shared corner is found twice.</p>
+    <p class="note">Rounding bites even without shared edges. Intersect the segments (0, 0)–(5, 3) and (0.1, 2.9)–(2.3, 0.3) in double precision and you get x = 1.6938775510204076, while the exact answer is 83/49 = 1.69387755102040816… Ask whether that point lies on each segment and the side-of-line test gives 8.9 × 10⁻¹⁶ for the first and −1.8 × 10⁻¹⁵ for the second. Not zero, so as far as the arithmetic is concerned, the crossing lies on neither line.</p>
+    <p>Engines fight this in a few ways, often combined:</p>
+    <ul>
+      <li><strong>Perturb.</strong> Move the input by an invisible amount so the degenerate case can’t happen, as Greiner and Hormann suggest. The nudge here grows B by up to a ten-thousandth of a pixel whenever a vertex sits on the other outline, then sweeps away the hairline slivers that leaves. Growing rather than sliding means flush shapes merge in a union and a flush cutter cuts all the way through. Symbolic perturbation (“simulation of simplicity”) gets the same effect without moving anything.</li>
+      <li><strong>Snap.</strong> Round every coordinate, crossings included, onto a fine grid so that equal things are exactly equal. The Clipper library works in integer coordinates for this reason, and snap rounding makes the idea rigorous.</li>
+      <li><strong>Use robust predicates.</strong> Compute the signs of cross products exactly, or with adaptive precision that only works harder when the answer is close to zero. Shewchuk’s predicates are the classic example. Then no two tests can contradict each other.</li>
+      <li><strong>Handle overlaps head-on.</strong> Sweep-line algorithms such as Martínez–Rueda detect overlapping edges and give them their own keep rules.</li>
+    </ul>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>Boolean operations are set operations on areas, and “union = A + B − overlap” is a quick sanity check.</li>
+      <li>Step 1: flatten (or intersect the curves directly) and find every crossing.</li>
+      <li>Step 2: cut the outlines at the crossings. Each piece is wholly inside or outside the other shape, so one point-in-polygon test classifies it.</li>
+      <li>Each operation is a keep rule. Subtract and Exclude walk some pieces backwards, so holes run the other way.</li>
+      <li>Step 3: walk the kept pieces from crossing to crossing to rebuild the contours.</li>
+      <li>Most of the real engineering is in the degenerate cases: shared edges, touching corners and rounding, tamed with perturbation, snapping and robust predicates.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../fill-rules/"><small>Previous · Chapter 3</small><span>← How a shape knows its inside</span></a>
+      <a class="next" href="../pixels/"><small>Next · Chapter 5</small><span>How vectors become pixels →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="booleans.js"></script>
+</body>
+</html>
