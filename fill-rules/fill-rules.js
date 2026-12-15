@@ -502,4 +502,79 @@
     });
     st.redraw();
   })();
+
+  /* ---------------- Challenge: make the rules disagree ---------------- */
+  (function () {
+    var fig = document.getElementById('fig-challenge');
+    if (!fig) return;
+    var out = document.getElementById('ch-readout');
+    var TARGET = [0.5, 0.52], STEP = 6;
+    var pts, drag;
+
+    // A regular pentagon around the target, in fractions of the canvas so it survives resizing.
+    // It winds once around the target, and getting to twice takes moving at least three corners.
+    function pentagon(w, h) {
+      var r = Math.min(w, h) * 0.38, rel = [];
+      for (var k = 0; k < 5; k++) {
+        var a = -Math.PI / 2 + k * 2 * Math.PI / 5;
+        rel.push([TARGET[0] + r * Math.cos(a) / w, TARGET[1] + r * Math.sin(a) / h]);
+      }
+      return rel;
+    }
+
+    var st = Kit.stage(fig.querySelector('canvas'), function (ctx, w, h) {
+      if (!drag) return;
+      var c = C(), sh = [pts], t = { x: TARGET[0] * w, y: TARGET[1] * h };
+      D.grid(ctx, w, h);
+      // Orange: both rules fill it (odd winding). Purple: only nonzero does (even, but not zero).
+      fillShape(ctx, sh, 'evenodd', c.accent2, 0.35);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      pts.forEach(function (p, i) { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
+      ctx.closePath();
+      ctx.clip('evenodd');   // a big rectangle with the even-odd fill cut out of it
+      fillShape(ctx, sh, 'nonzero', c.accent4, 0.5);
+      ctx.restore();
+      outline(ctx, sh, c.ink, 2);
+      arrows(ctx, sh, 72, c.ink);
+
+      var wn = F.windingAt(sh, t), split = wn !== 0 && wn % 2 === 0;
+      ctx.save();
+      ctx.strokeStyle = split ? c.accent3 : c.ink;
+      ctx.fillStyle = split ? c.accent3 : c.ink;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(t.x, t.y, 10, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(t.x, t.y, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      D.label(ctx, 'target', t.x, t.y + 27, { align: 'center', size: 11, color: c.muted, bg: c.surface });
+      pts.forEach(function (p, i) { D.handle(ctx, p, { kind: 'anchor', r: 5, hot: drag.isHot(i) }); });
+
+      var wTxt = 'Winding number at the target: ' + signed(wn);
+      if (split) {
+        out.textContent = wTxt + '. Nonzero fills it and even-odd leaves it empty.';
+        if (window.Site) Site.solve('fill-rules-1');
+        return;
+      }
+      // How far is the nearest purple spot?
+      var best = Infinity;
+      var grid = F.windingGrid(sh, w, h, STEP, function (p) { return M.winding(p, pts); });
+      for (var r = 0; r < grid.rows; r++) {
+        for (var k = 0; k < grid.cols; k++) {
+          var v = grid.data[r * grid.cols + k];
+          if (v !== 0 && v % 2 === 0) best = Math.min(best, Math.hypot((k + 0.5) * STEP - t.x, (r + 0.5) * STEP - t.y));
+        }
+      }
+      out.textContent = wTxt + (wn === 0 ? ', so both rules leave it empty.' : ', which is odd, so both rules fill it.') +
+        (isFinite(best) ? ' Nearest purple: ' + Math.round(best) + 'px away.' : ' Nothing is wrapped twice yet. Think of the star.');
+    }, { aspect: 0.55, minHeight: 300, maxHeight: 440 });
+
+    pts = scaler(st, pentagon(st.w, st.h));
+    drag = Kit.drag(st, pts);
+    document.getElementById('ch-reset').addEventListener('click', function () {
+      pentagon(st.w, st.h).forEach(function (r, i) { pts[i].x = r[0] * st.w; pts[i].y = r[1] * st.h; });
+      st.redraw();
+    });
+    st.redraw();
+  })();
 })();

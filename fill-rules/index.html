@@ -22,7 +22,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
-    <span class="topbar-meta">Chapter 3 of 8<span class="long"> · Fill rules</span></span>
+    <span class="topbar-meta">Chapter 3 of 14<span class="long"> · Fill rules</span></span>
   </header>
 
   <main class="article">
@@ -104,6 +104,22 @@
 
     <p>One more neat fact hides in the readout. The <strong>shoelace formula</strong>, the standard way to compute a polygon’s area, actually gives a signed area: positive when the polygon runs clockwise on screen and negative when it runs anticlockwise. For a path that crosses itself, it quietly adds up winding number × area over every region. Drag the corners into a figure eight with equal lobes and the shoelace area drops towards zero, even though plenty of pixels are filled. Boolean operations, the subject of <a href="../booleans/">chapter 4</a>, are built on the same inside test.</p>
 
+    <h2>Your turn</h2>
+    <p>This five-cornered path wraps once around the target, so its winding number there is 1 and both rules fill it. Orange below is what both rules fill, and <span class="c4">purple</span> is anywhere nonzero fills but even-odd doesn’t. Rearrange the corners to make the rules disagree about the target.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="A draggable five-cornered polygon around a fixed target point. Regions both fill rules fill are orange; regions only nonzero fills are purple."></canvas><span class="hint">Drag the corners</span></div>
+      <div class="controls">
+        <button class="btn" id="ch-reset">Reset</button>
+        <span class="readout" id="ch-readout" aria-live="polite"></span>
+      </div>
+    </figure>
+    <aside class="challenge" data-challenge="fill-rules-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Drag the corners until nonzero fills the target but even-odd leaves it empty.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
     <h2>What to take away</h2>
     <ul>
       <li>Filling means answering “inside or outside?” for every pixel, by looking along a ray from that pixel.</li>
@@ -125,6 +141,7 @@
   </footer>
 
   <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
   <script src="fill-rules.js"></script>
 </body>
 </html>
