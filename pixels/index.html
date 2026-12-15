@@ -22,7 +22,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
-    <span class="topbar-meta">Chapter 5 of 8<span class="long"> · Pixels</span></span>
+    <span class="topbar-meta">Chapter 5 of 14<span class="long"> · Pixels</span></span>
   </header>
 
   <main class="article">
@@ -111,6 +111,22 @@
 
     <p>Both panels use exactly the same coverage values; only the blending differs. Text is the awkward case. Blending small dark text in linear light can make it look spindly, so font renderers often apply their own gamma and contrast adjustments on top.</p>
 
+    <h2>Your turn</h2>
+    <p>Here’s a tiny icon on a magnified grid: a square outlined with a 1px stroke, and a bar drawn as a 2px stroke. Both start at fractional positions, so they’re smeared over grey pixels. The labels show where each path sits, the way a design tool’s inspector would.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="A magnified pixel grid with a draggable square path stroked 1 pixel wide and a draggable bar stroked 2 pixels wide. Each pixel is shaded by how much the strokes cover it, and partly covered pixels are outlined in red."></canvas><span class="hint">Drag the square and the bar</span></div>
+      <div class="controls">
+        <button class="btn" id="ch-reset">Reset</button>
+        <span class="readout" id="ch-readout" aria-live="polite"></span>
+      </div>
+    </figure>
+    <aside class="challenge" data-challenge="pixels-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Move the square and the bar until every pixel they touch is either 100% or empty: no grey left.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
     <h2>What to take away</h2>
     <ul>
       <li>A rasteriser decides, for every pixel, how much of it the shape covers.</li>
@@ -133,6 +149,7 @@
   </footer>
 
   <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
   <script src="pixels.js"></script>
 </body>
 </html>

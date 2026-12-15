@@ -560,4 +560,116 @@
     }, { aspect: 0.5, minHeight: 250, maxHeight: 400 });
     Kit.ui.segmented(document.getElementById('gamma-mode'), function (v) { dark = v === 'dark'; st.redraw(); });
   })();
+
+  /* ---------------- Challenge: make the icon crisp ---------------- */
+  (function () {
+    var fig = document.getElementById('fig-challenge');
+    if (!fig) return;
+    var out = document.getElementById('ch-readout');
+    var GC = 20, GR = 11, SIDE = 6, BAR = 8, SNAP = 0.1;
+    // Paths in pixel units: the square's top-left corner and the left end of the bar's centre line.
+    var START = { sq: { x: 3.3, y: 2.7 }, bar: { x: 10.6, y: 7.35 } };
+    var sq = { x: 0, y: 0 }, bar = { x: 0, y: 0 }, parts = [sq, bar];
+    // Where each part is crisp: a 1px stroke wants its path on half pixels, a 2px stroke on whole ones.
+    var WANT = [0.5, 0];
+    var handles = [{ x: 0, y: 0 }, { x: 0, y: 0 }], g = null, drag;
+
+    function reset() { sq.x = START.sq.x; sq.y = START.sq.y; bar.x = START.bar.x; bar.y = START.bar.y; }
+    function keepInside(i) {
+      if (i === 0) { sq.x = M.clamp(sq.x, 0.5, GC - SIDE - 0.5); sq.y = M.clamp(sq.y, 0.5, GR - SIDE - 0.5); }
+      else { bar.x = M.clamp(bar.x, 0, GC - BAR); bar.y = M.clamp(bar.y, 1, GR - 1); }
+    }
+    /** How far v is from the nearest crisp position (a whole number + want). */
+    function off(v, want) { return Math.abs(v - want - Math.round(v - want)); }
+    /** Within a tenth of a pixel of a crisp position, click into it. */
+    function magnet(v, want) { var k = Math.round(v - want) + want; return Math.abs(v - k) <= SNAP ? k : v; }
+    function sgn(v) { return v > 0 ? 1 : v < 0 ? -1 : 0; }
+
+    function rectCov(x0, y0, x1, y1, col, row) { return bandCoverage(x0, x1, col) * bandCoverage(y0, y1, row); }
+
+    /** Exact coverage of every pixel: the square's 1px ring (outer box minus inner box) plus the 2px bar. */
+    function coverage() {
+      var cov = new Float64Array(GC * GR);
+      for (var r = 0; r < GR; r++) {
+        for (var k = 0; k < GC; k++) {
+          var ring = rectCov(sq.x - 0.5, sq.y - 0.5, sq.x + SIDE + 0.5, sq.y + SIDE + 0.5, k, r) -
+            rectCov(sq.x + 0.5, sq.y + 0.5, sq.x + SIDE - 0.5, sq.y + SIDE - 0.5, k, r);
+          cov[r * GC + k] = Math.min(1, ring + rectCov(bar.x, bar.y - 1, bar.x + BAR, bar.y + 1, k, r));
+        }
+      }
+      return cov;
+    }
+
+    var st = Kit.stage(fig.querySelector('canvas'), function (ctx, w, h) {
+      if (!drag) return;
+      var c = C();
+      g = gridIn(8, 8, w - 16, h - 16, GC, GR);
+      var hs = toPx(g, { x: sq.x + SIDE / 2, y: sq.y + SIDE / 2 }), hb = toPx(g, { x: bar.x + BAR / 2, y: bar.y });
+      handles[0].x = hs.x; handles[0].y = hs.y;
+      handles[1].x = hb.x; handles[1].y = hb.y;
+
+      var cov = coverage(), grey = 0;
+      ctx.save(); ctx.fillStyle = c.surface; ctx.fillRect(g.ox, g.oy, g.cell * GC, g.cell * GR); ctx.restore();
+      drawPixels(ctx, g, cov, c.ink);
+      drawGridLines(ctx, g, c.border);
+      // Ring every grey (partly covered) pixel in red.
+      ctx.save();
+      ctx.strokeStyle = c.danger;
+      ctx.globalAlpha = 0.75;
+      ctx.lineWidth = 1.25;
+      for (var r = 0; r < GR; r++) {
+        for (var k = 0; k < GC; k++) {
+          var v = cov[r * GC + k];
+          if (v <= 1e-6 || v >= 1 - 1e-6) continue;
+          grey++;
+          ctx.strokeRect(g.ox + k * g.cell + 2, g.oy + r * g.cell + 2, g.cell - 4, g.cell - 4);
+        }
+      }
+      ctx.restore();
+
+      // The paths themselves, with inspector-style positions.
+      var p0 = toPx(g, sq), pb = toPx(g, bar);
+      ctx.save();
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p0.x, p0.y, SIDE * g.cell, SIDE * g.cell);
+      ctx.restore();
+      D.line(ctx, pb, toPx(g, { x: bar.x + BAR, y: bar.y }), c.accent2, 2);
+      D.handle(ctx, handles[0], { kind: 'anchor', r: 5, color: c.accent, hot: drag.isHot(0) });
+      D.handle(ctx, handles[1], { kind: 'handle', r: 6, color: c.accent2, hot: drag.isHot(1) });
+      D.label(ctx, 'x ' + sq.x.toFixed(2) + ' · y ' + sq.y.toFixed(2), p0.x, Math.max(18, p0.y - g.cell * 0.5 - 6), { size: 11, mono: true, color: c.accent, bg: c.surface });
+      D.label(ctx, 'x ' + bar.x.toFixed(2) + ' · y ' + bar.y.toFixed(2), pb.x, Math.min(h - 6, pb.y + g.cell * 1.5 + 14), { size: 11, mono: true, color: c.accent2, bg: c.surface });
+
+      if (!grey) {
+        out.textContent = 'No grey left: every pixel is either 100% or empty. Crisp!';
+        if (window.Site) Site.solve('pixels-1');
+        return;
+      }
+      var errs = [Math.max(off(sq.x, 0.5), off(sq.y, 0.5)), Math.max(off(bar.x, 0), off(bar.y, 0))];
+      out.textContent = ['Square', 'Bar'].map(function (n, i) {
+        return n + ': ' + (errs[i] < 1e-9 ? 'crisp' : errs[i].toFixed(2) + 'px off');
+      }).join(' · ') + ' · ' + grey + ' grey pixel' + (grey === 1 ? '' : 's');
+    }, { aspect: 0.56, minHeight: 190, maxHeight: 400 });
+
+    reset();
+    drag = Kit.drag(st, handles, {
+      onDrag: function (p, i, dx, dy) {
+        if (!g) return;
+        var part = parts[i], want = WANT[i];
+        if (drag.active < 0) {
+          // Keyboard: nudge by a tenth of a pixel (a whole pixel with Shift), like a design tool.
+          var step = Math.max(Math.abs(dx), Math.abs(dy)) >= 10 ? 1 : 0.1;
+          part.x = Math.round((part.x + sgn(dx) * step) * 10) / 10;
+          part.y = Math.round((part.y + sgn(dy) * step) * 10) / 10;
+        } else {
+          var m = toGrid(g, p);
+          part.x = magnet(m.x - (i === 0 ? SIDE / 2 : BAR / 2), want);
+          part.y = magnet(m.y - (i === 0 ? SIDE / 2 : 0), want);
+        }
+        keepInside(i);
+      }
+    });
+    document.getElementById('ch-reset').addEventListener('click', function () { reset(); st.redraw(); });
+    st.redraw();
+  })();
 })(typeof window !== 'undefined' ? window : global);
