@@ -138,6 +138,122 @@
       ctx.beginPath(); ctx.arc(w / 2 + r * 0.55, h / 2, r, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       D.label(ctx, 'multiply', w / 2, h - 10, { align: 'center', color: c.muted, size: 11 });
+    },
+    text: function (ctx, w, h) {
+      var c = C();
+      var size = Math.min(64, h * 0.42), x = w * 0.12, base = h * 0.66;
+      ctx.save();
+      ctx.font = '700 ' + size + 'px "Zilla Slab", Georgia, serif';
+      ctx.fillStyle = c.ink;
+      ctx.fillText('Typo', x, base);
+      var tw = ctx.measureText('Typo').width;
+      ctx.restore();
+      [[base, c.accent2, 'baseline'], [base - size * 0.5, c.accent3, 'x-height'], [base - size * 0.7, c.accent, 'cap'], [base + size * 0.22, c.accent4, 'descender']].forEach(function (g) {
+        D.line(ctx, { x: x - 10, y: g[0] }, { x: Math.min(w - 8, x + tw + 14), y: g[0] }, g[1], 1, [4, 3]);
+        D.label(ctx, g[2], Math.min(w - 8, x + tw + 18), g[0] + 4, { color: g[1], size: 10 });
+      });
+    },
+    transforms: function (ctx, w, h) {
+      var c = C();
+      var cx = w / 2, cy = h / 2, s = Math.min(w, h) * 0.26, a = -0.35;
+      ctx.save();
+      ctx.strokeStyle = c.border;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(cx - s, cy - s * 0.7, s * 2, s * 1.4);
+      ctx.setLineDash([]);
+      ctx.translate(cx, cy);
+      ctx.rotate(a);
+      ctx.fillStyle = c.fillA;
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-s, -s * 0.7, s * 2, s * 1.4);
+      ctx.strokeRect(-s, -s * 0.7, s * 2, s * 1.4);
+      ctx.restore();
+      var corner = { x: cx + Math.cos(a) * s - Math.sin(a) * s * 0.7, y: cy + Math.sin(a) * s + Math.cos(a) * s * 0.7 };
+      var top = { x: cx + Math.sin(a) * s * 1.05, y: cy - Math.cos(a) * s * 1.05 };
+      D.line(ctx, { x: cx, y: cy }, top, c.accent, 1.2);
+      D.handle(ctx, top, { kind: 'handle', r: 4.5 });
+      D.handle(ctx, corner, { kind: 'anchor', r: 4.5 });
+      D.handle(ctx, { x: cx, y: cy }, { kind: 'dot', r: 3.5, color: c.accent2 });
+    },
+    selection: function (ctx, w, h) {
+      var c = C();
+      ctx.save();
+      ctx.fillStyle = c.fillA;
+      ctx.fillRect(w * 0.12, h * 0.22, w * 0.3, h * 0.5);
+      ctx.fillStyle = c.fillB;
+      ctx.beginPath(); ctx.arc(w * 0.62, h * 0.5, h * 0.24, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      D.line(ctx, { x: w * 0.3, y: h * 0.82 }, { x: w * 0.86, y: h * 0.2 }, c.ink, 1);
+      ctx.save();
+      ctx.strokeStyle = c.accent;
+      ctx.setLineDash([4, 3]);
+      ctx.fillStyle = c.fillA;
+      ctx.globalAlpha = 0.35;
+      ctx.fillRect(w * 0.36, h * 0.14, w * 0.5, h * 0.66);
+      ctx.globalAlpha = 1;
+      ctx.strokeRect(w * 0.36, h * 0.14, w * 0.5, h * 0.66);
+      ctx.restore();
+      // pointer
+      var px = w * 0.62, py = h * 0.48;
+      ctx.save();
+      ctx.fillStyle = c.ink;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + 18); ctx.lineTo(px + 5, py + 13); ctx.lineTo(px + 12, py + 13); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    },
+    pencil: function (ctx, w, h) {
+      var c = C();
+      var raw = [];
+      for (var i = 0; i <= 40; i++) {
+        var t = i / 40;
+        raw.push({ x: w * (0.1 + 0.8 * t), y: h * (0.5 + 0.28 * Math.sin(t * Math.PI * 2)) + Math.sin(i * 7.3) * 4 });
+      }
+      raw.forEach(function (p) { D.handle(ctx, p, { kind: 'dot', r: 1.8, color: c.muted }); });
+      var smooth = [];
+      for (var j = 0; j <= 80; j++) {
+        var u = j / 80;
+        smooth.push({ x: w * (0.1 + 0.8 * u), y: h * (0.5 + 0.28 * Math.sin(u * Math.PI * 2)) });
+      }
+      D.polyline(ctx, smooth, c.accent2, 3);
+      [0, 0.5, 1].forEach(function (u) {
+        D.handle(ctx, { x: w * (0.1 + 0.8 * u), y: h * (0.5 + 0.28 * Math.sin(u * Math.PI * 2)) }, { kind: 'anchor', r: 4 });
+      });
+    },
+    infinite: function (ctx, w, h) {
+      var c = C();
+      ctx.save();
+      for (var i = 0; i < 70; i++) {
+        var x = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * w;
+        var y = (Math.sin(i * 78.233) * 12345.678 % 1 + 1) % 1 * h;
+        var inside = x > w * 0.3 && x < w * 0.72 && y > h * 0.22 && y < h * 0.78;
+        ctx.fillStyle = inside ? c.accent2 : c.border;
+        ctx.fillRect(x - 4, y - 3, 8, 6);
+      }
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(w * 0.3, h * 0.22, w * 0.42, h * 0.56);
+      ctx.restore();
+      D.label(ctx, 'drawn', w * 0.51, h * 0.18, { align: 'center', color: c.accent, size: 11 });
+    },
+    multiplayer: function (ctx, w, h) {
+      var c = C();
+      var r = Math.min(26, h * 0.2);
+      var a = { x: w * 0.2, y: h * 0.5 }, b = { x: w * 0.8, y: h * 0.5 }, s = { x: w * 0.5, y: h * 0.32 };
+      D.line(ctx, a, s, c.border, 1.5, [4, 4]);
+      D.line(ctx, b, s, c.border, 1.5, [4, 4]);
+      ctx.save();
+      ctx.fillStyle = c.fillA; ctx.strokeStyle = c.accent; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(a.x, a.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c.fillB; ctx.strokeStyle = c.accent2;
+      ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c.surface; ctx.strokeStyle = c.ink;
+      ctx.fillRect(s.x - 18, s.y - 12, 36, 24); ctx.strokeRect(s.x - 18, s.y - 12, 36, 24);
+      ctx.restore();
+      D.label(ctx, 'A', a.x, a.y + 4, { align: 'center', color: c.accent, size: 13, weight: 800 });
+      D.label(ctx, 'B', b.x, b.y + 4, { align: 'center', color: c.accent2, size: 13, weight: 800 });
+      D.label(ctx, 'server', s.x, s.y + 4, { align: 'center', color: c.muted, size: 9 });
+      D.handle(ctx, M.lerpP(a, s, 0.55), { kind: 'dot', r: 4, color: c.accent });
+      D.handle(ctx, M.lerpP(s, b, 0.4), { kind: 'dot', r: 4, color: c.accent2 });
     }
   };
 

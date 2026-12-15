@@ -311,8 +311,107 @@ input[type="range"] { width: 150px; accent-color: var(--accent); }
 .chapter-card h2 { margin: 4px 0 6px; font-size: 24px; }
 .chapter-card p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
 
+/* ---------- Table of contents ---------- */
+
+.toc {
+  margin-bottom: 28px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 15px;
+}
+.toc summary {
+  padding: 10px 16px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+}
+.toc ol {
+  margin: 0;
+  padding: 0 16px 12px 38px;
+  columns: 2 220px;
+  column-gap: 28px;
+}
+.toc li { margin-bottom: 4px; break-inside: avoid; }
+.toc a { color: var(--text); text-decoration: none; }
+.toc a:hover { color: var(--accent); text-decoration: underline; }
+h2[id] { scroll-margin-top: 72px; }
+
+/* ---------- Challenges ---------- */
+
+.challenge {
+  position: relative;
+  margin-top: -12px;
+  margin-bottom: 32px;
+  padding: 14px 18px 14px 52px;
+  border: 1px dashed var(--accent4);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent4) 8%, transparent);
+  font-size: 16px;
+  transition: background-color 300ms, border-color 300ms;
+}
+.challenge::before {
+  content: '★';
+  position: absolute;
+  left: 18px;
+  top: 13px;
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--accent4);
+}
+.challenge p { margin: 0; }
+.challenge-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent4);
+}
+.challenge-goal { margin-top: 2px !important; font-weight: 600; }
+.challenge-status { margin-top: 4px !important; font-size: 14px; color: var(--muted); }
+.challenge.solved { border-style: solid; border-color: var(--accent3); background: color-mix(in srgb, var(--accent3) 10%, transparent); }
+.challenge.solved::before { content: '✓'; color: var(--accent3); font-weight: 800; }
+.challenge.solved .challenge-label { color: var(--accent3); }
+.challenge.solved .challenge-status { color: var(--accent3); font-weight: 700; }
+.challenge.just-solved { animation: pop-solved 600ms ease; }
+@keyframes pop-solved { 30% { transform: scale(1.02); } }
+
+/* ---------- Landing: parts + progress ---------- */
+
+.part {
+  max-width: 1040px;
+  margin: 8px auto 0;
+  padding: 0 20px;
+}
+.part h2 { margin: 24px 0 4px; font-size: 28px; }
+.part p { margin: 0; color: var(--muted); font-size: 16px; }
+.progress {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent3) 12%, transparent);
+  color: var(--accent3);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+.read-badge {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent3) 16%, transparent);
+  color: var(--accent3);
+  font-size: 11px;
+  letter-spacing: .06em;
+}
+
 @media (max-width: 560px) {
   body { font-size: 17px; }
+  .toc ol { columns: 1; }
   .topbar { padding: 0 14px; }
   .topbar-meta .long { display: none; }
   .article { padding: 0 16px 48px; }
