@@ -1,6 +1,6 @@
 # Inside the Canvas
 
-**How design tools actually work, explained with figures you can drag.**
+**How design tools actually work, explained in 14 chapters with figures you can drag.**
 
 Live: https://abby711.github.io/inside-the-canvas/
 
@@ -14,10 +14,19 @@ Live: https://abby711.github.io/inside-the-canvas/
 | 6 | [Auto-layout](https://abby711.github.io/inside-the-canvas/auto-layout/) | Fixed/hug/fill, measure and arrange passes, min/max, nesting, the CSS flexbox equivalent |
 | 7 | [Snapping](https://abby711.github.io/inside-the-canvas/snapping/) | Smart guides, candidate search, screen-space thresholds, equal spacing, zoom |
 | 8 | [Blend modes](https://abby711.github.io/inside-the-canvas/blend-modes/) | Alpha compositing, 12 separable blend modes with formulas verified against the browser's pixels |
+| 9 | [Text](https://abby711.github.io/inside-the-canvas/text/) | Font metrics, kerning, greedy vs optimal line breaking, justification, text box sizing, text on a path |
+| 10 | [Transforms](https://abby711.github.io/inside-the-canvas/transforms/) | Affine matrices you can drag, order of operations, pivots, nested groups, scale vs resize, decomposition |
+| 11 | [Selection](https://abby711.github.io/inside-the-canvas/selection/) | Hit-testing fills and strokes, z-order and groups, broad/narrow phase, quadtrees, marquee selection |
+| 12 | [Pencil](https://abby711.github.io/inside-the-canvas/pencil/) | Freehand input, smoothing, Ramer–Douglas–Peucker, Schneider Bézier fitting, corners, variable width |
+| 13 | [Infinite canvas](https://abby711.github.io/inside-the-canvas/infinite-canvas/) | World vs screen coordinates, zoom to cursor, culling, level of detail, tiles and dirty rectangles, frame budget |
+| 14 | [Multiplayer](https://abby711.github.io/inside-the-canvas/multiplayer/) | Undo stacks, commands vs snapshots, coalescing, property-level last-writer-wins, fractional indexing |
+
+Every chapter ends with a small challenge, and the home page remembers which chapters you've read (stored only in your browser).
 
 ## How it's built
 
 - Plain HTML, CSS and `<canvas>`, with no frameworks, libraries or build step.
+- `assets/site.js` adds the table of contents, reading progress and challenges.
 - `assets/kit.js` is a ~500-line toolkit shared by every figure: a high-DPI responsive canvas, mouse/touch/keyboard dragging, theme-aware colours, Bézier maths (evaluate, split, adaptive flattening), segment intersection, polygon area and winding numbers.
 - Each chapter keeps its core algorithm as pure functions (boolean engine, rasteriser, layout engine, snapping search, blend formulas) so they're unit-tested in Node, separately from the drawing code.
 - The auto-layout engine was checked against the browser's own flexbox on 8,000 random frames. The boolean engine was checked against `polygon-clipping` on 2,400+ cases. The blend formulas were checked against Skia's pixels.

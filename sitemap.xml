@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://abby711.github.io/inside-the-canvas/</loc><lastmod>2026-12-14</lastmod></url>
-  <url><loc>https://abby711.github.io/inside-the-canvas/curves/</loc><lastmod>2026-12-14</lastmod></url>
-  <url><loc>https://abby711.github.io/inside-the-canvas/strokes/</loc><lastmod>2026-12-14</lastmod></url>
-  <url><loc>https://abby711.github.io/inside-the-canvas/fill-rules/</loc><lastmod>2026-12-14</lastmod></url>
-  <url><loc>https://abby711.github.io/inside-the-canvas/booleans/</loc><lastmod>2026-12-14</lastmod></url>
-  <url><loc>https://abby711.github.io/inside-the-canvas/pixels/</loc><lastmod>2026-12-14</lastmod></url>
-  <url><loc>https://abby711.github.io/inside-the-canvas/auto-layout/</loc><lastmod>2026-12-14</lastmod></url>
-  <url><loc>https://abby711.github.io/inside-the-canvas/snapping/</loc><lastmod>2026-12-14</lastmod></url>
-  <url><loc>https://abby711.github.io/inside-the-canvas/blend-modes/</loc><lastmod>2026-12-14</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/curves/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/strokes/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/fill-rules/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/booleans/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/pixels/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/auto-layout/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/snapping/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/blend-modes/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/text/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/transforms/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/selection/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/pencil/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/infinite-canvas/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://abby711.github.io/inside-the-canvas/multiplayer/</loc><lastmod>2026-12-15</lastmod></url>
 </urlset>

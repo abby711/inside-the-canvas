@@ -4,26 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Inside the Canvas: How Design Tools Work, Explained Interactively</title>
-  <meta name="description" content="Eight interactive explainers on the maths and engineering behind design tools like Figma and Illustrator: Bézier curves, strokes, fill rules, boolean operations, rasterisation, auto-layout, snapping and blend modes.">
+  <meta name="description" content="Fourteen interactive explainers on how design tools work: Bézier curves, boolean ops, pixels, auto-layout, text, transforms, hit-testing, infinite canvas, multiplayer.">
   <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Inside the Canvas">
   <meta property="og:title" content="Inside the Canvas: how design tools work">
-  <meta property="og:description" content="Drag the points. Eight interactive explainers on the engineering behind the pen tool, strokes, boolean ops, pixels, auto-layout, snapping and blend modes.">
+  <meta property="og:description" content="Drag the points. Fourteen interactive explainers on the engineering behind design tools, from Bézier curves to multiplayer.">
   <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/">
   <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Inside the Canvas: how design tools work">
-  <meta name="twitter:description" content="Eight interactive explainers on the engineering behind design tools.">
+  <meta name="twitter:description" content="Fourteen interactive explainers on the engineering behind design tools.">
   <meta name="twitter:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "Course",
     "name": "Inside the Canvas: how design tools work",
-    "description": "Interactive explainers on Bézier curves, strokes, fill rules, boolean operations, rasterisation, auto-layout, snapping and blend modes.",
+    "description": "Interactive explainers on Bézier curves, strokes, fill rules, boolean operations, rasterisation, auto-layout, snapping, blend modes, text layout, transforms, hit-testing, freehand curve fitting, infinite canvas rendering and multiplayer editing.",
     "url": "https://abby711.github.io/inside-the-canvas/",
     "isAccessibleForFree": true,
     "inLanguage": "en",
@@ -46,9 +46,15 @@
     <section class="hero">
       <p class="kicker">Interactive explainers</p>
       <h1>How design tools actually work</h1>
-      <p class="lede">Every time you pull a Bézier handle, merge two shapes or drop a frame into auto-layout, a lot of maths runs in milliseconds. These eight chapters open it up. Each one has figures you can drag, so you don't have to take the maths on trust.</p>
+      <p class="lede">Every time you pull a Bézier handle, merge two shapes or drop a frame into auto-layout, a lot of maths runs in milliseconds. These fourteen chapters open it up. Each one has figures you can drag and a small challenge to solve, so you don't have to take the maths on trust.</p>
     </section>
 
+    <p class="progress" id="progress" hidden></p>
+
+    <section class="part" aria-labelledby="part1">
+      <h2 id="part1">Part 1 · Drawing</h2>
+      <p>Shapes, strokes, pixels and layout: what ends up on the canvas.</p>
+    </section>
     <ol class="chapters" id="chapters">
       <li><a class="chapter-card" href="curves/"><canvas data-art="curves" aria-hidden="true"></canvas><div class="body"><span class="num">Chapter 1</span><h2>Curves</h2><p>How the pen tool draws curves: lerps of lerps, Bézier handles, smooth vs corner points, and why circles are fake.</p></div></a></li>
       <li><a class="chapter-card" href="strokes/"><canvas data-art="strokes" aria-hidden="true"></canvas><div class="body"><span class="num">Chapter 2</span><h2>Strokes</h2><p>How a line gets its thickness: offset curves, miter limits, caps, dashes and inside/outside alignment.</p></div></a></li>
@@ -59,6 +65,19 @@
       <li><a class="chapter-card" href="snapping/"><canvas data-art="snapping" aria-hidden="true"></canvas><div class="body"><span class="num">Chapter 7</span><h2>Snapping</h2><p>How smart guides find alignment: candidate lines, thresholds in screen pixels, equal spacing and zoom.</p></div></a></li>
       <li><a class="chapter-card" href="blend-modes/"><canvas data-art="blend" aria-hidden="true"></canvas><div class="body"><span class="num">Chapter 8</span><h2>Blend modes</h2><p>How layers blend: alpha compositing, multiply, screen, overlay and friends, proven pixel by pixel.</p></div></a></li>
     </ol>
+
+    <section class="part" aria-labelledby="part2">
+      <h2 id="part2">Part 2 · Interaction and scale</h2>
+      <p>Text, clicks, freehand drawing, huge files and many people editing at once.</p>
+    </section>
+    <ol class="chapters" id="chapters-2">
+      <li><a class="chapter-card" href="text/"><canvas data-art="text" aria-hidden="true"></canvas><div class="body"><span class="num">Chapter 9</span><h2>Text</h2><p>How text gets laid out: font metrics, kerning, smarter line breaking, justification and text on a path.</p></div></a></li>
+      <li><a class="chapter-card" href="transforms/"><canvas data-art="transforms" aria-hidden="true"></canvas><div class="body"><span class="num">Chapter 10</span><h2>Transforms</h2><p>How rotate, scale and groups really work: matrices you can drag, pivots, nesting, and why scale isn't resize.</p></div></a></li>
+      <li><a class="chapter-card" href="selection/"><canvas data-art="selection" aria-hidden="true"></canvas><div class="body"><span class="num">Chapter 11</span><h2>Selection</h2><p>How a click finds the right shape: hit tolerance, z-order, groups, quadtrees and marquee selection.</p></div></a></li>
+      <li><a class="chapter-card" href="pencil/"><canvas data-art="pencil" aria-hidden="true"></canvas><div class="body"><span class="num">Chapter 12</span><h2>Pencil</h2><p>How a shaky line becomes a smooth curve: smoothing, simplification, Bézier fitting and corners. Draw your own.</p></div></a></li>
+      <li><a class="chapter-card" href="infinite-canvas/"><canvas data-art="infinite" aria-hidden="true"></canvas><div class="body"><span class="num">Chapter 13</span><h2>Infinite canvas</h2><p>How an infinite canvas stays fast: zoom to cursor, culling, level of detail, tiles and the frame budget.</p></div></a></li>
+      <li><a class="chapter-card" href="multiplayer/"><canvas data-art="multiplayer" aria-hidden="true"></canvas><div class="body"><span class="num">Chapter 14</span><h2>Multiplayer</h2><p>How undo and multiplayer work: history stacks, two people editing one file, and ordering without conflicts.</p></div></a></li>
+    </ol>
   </main>
 
   <footer class="footer">
@@ -67,6 +86,7 @@
   </footer>
 
   <script src="assets/kit.js"></script>
+  <script src="assets/site.js"></script>
   <script src="assets/landing.js"></script>
 </body>
 </html>
