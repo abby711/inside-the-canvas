@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How an Infinite Canvas Stays Fast: Zoom, Culling, Tiles | Inside the Canvas</title>
+  <meta name="description" content="Pan and zoom a canvas of 20,000 shapes to see how design tools stay smooth: world and screen coordinates, zoom to cursor, culling, level of detail, dirty tiles.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/infinite-canvas/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How an infinite canvas stays fast">
+  <meta property="og:description" content="An interactive explainer of the camera maths, culling, level of detail and tiled repaints that keep an infinite canvas smooth.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/infinite-canvas/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+  <style>
+    /* Chapter-local: hints that sit at the bottom so they don't cover the rulers, and a second canvas inside one figure. */
+    .hint.low { top: auto; bottom: 10px; }
+    .canvas-wrap + .canvas-wrap { border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 13 of 14<span class="long"> · Infinite canvas</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 13 · Infinite canvas</p>
+    <h1>How an infinite canvas stays fast</h1>
+    <p class="lede">A design file can hold thousands of frames spread across a canvas with no edges, and panning still feels smooth. There’s no magic in it, just a camera, a little arithmetic and a lot of work that gets skipped. Pan and zoom the figures below to see each trick at work.</p>
+
+    <h2>World and screen coordinates</h2>
+    <p>Every shape lives in <strong>world coordinates</strong>: the canvas’s own units, the ones in a design tool’s X and Y fields. A rectangle at x = 320 stays at x = 320 however you pan or zoom. Your screen has <strong>screen coordinates</strong>, in pixels from the top-left corner of the view. Between the two sits a <strong>camera</strong>, which is just two things: the world point shown at the top-left corner of the view, and the <strong>zoom</strong>, the number of screen pixels per world unit.</p>
+    <code class="formula">screen = (world − camera) × zoom
+world  = screen ÷ zoom + camera</code>
+    <p>Panning moves the camera, zooming changes the zoom, and the shapes never change at all. Run the first line on every shape and you know where to draw it. Run the second on every pointer event and you know where in the world the user clicked. (Each line is really two, one for x and one for y.) The rulers below count world units, like a design tool’s, and the readout converts the pointer’s position live.</p>
+
+    <figure class="figure" id="fig-coords">
+      <div class="canvas-wrap"><canvas aria-label="A pannable, zoomable canvas holding a frame and a circle. Rulers along the top and left count world units, and the pointer's position is shown in world units."></canvas><span class="hint low">Drag to pan · Ctrl+scroll to zoom</span></div>
+      <div class="controls">
+        <button class="btn" id="coords-out" aria-label="Zoom out">−</button>
+        <button class="btn" id="coords-in" aria-label="Zoom in">+</button>
+        <button class="btn" id="coords-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="coords-cam"></span><br><span class="readout" id="coords-cursor"></span><br>On a trackpad, pinch to zoom. On a touch screen, drag with one finger and pinch with two. With the canvas focused, the arrow keys pan and + and − zoom.</p>
+    </figure>
+
+    <p class="note">“Infinite” comes with fine print. Coordinates are floating-point numbers, and they get coarser the further you go from the origin. JavaScript’s 64-bit numbers have precision to spare, but GPUs usually work in 32-bit floats, which carry about seven significant digits. A million units from the origin, the smallest step a 32-bit float can take is 1/16 of a unit, so zoomed-in edges start to wobble. Renderers dodge this by subtracting the camera position in 64-bit maths before handing coordinates to the GPU, so the numbers it sees stay small.</p>
+
+    <h2>Zoom toward the cursor</h2>
+    <p>Zooming looks like the easy part: change the zoom and redraw. But look at the formula. With only the zoom changed, one point stays still, the world point at the camera, which sits at the top-left corner of the view. Everything else slides toward or away from that corner, including whatever you were pointing at.</p>
+    <p>What you want is for the point under the cursor to stay under the cursor. So work out which world point that is before zooming, then solve the screen formula for the camera that puts it back in the same place:</p>
+    <code class="formula">cursorWorld = cursorScreen ÷ oldZoom + camera
+newCamera   = cursorWorld − cursorScreen ÷ newZoom</code>
+    <p>Two lines, and nearly every design tool, map and photo viewer runs some version of them. Drag the crosshair onto something, then zoom with the slider (or Ctrl+scroll over the canvas) in each mode. The orange dot marks the world point you aimed at.</p>
+
+    <figure class="figure" id="fig-zoom">
+      <div class="canvas-wrap"><canvas aria-label="A plant shop design on a canvas, with a draggable crosshair standing in for the cursor and an orange dot on the world point it aims at. In naive mode, zooming makes the dot drift away from the crosshair; with the cursor kept fixed, it stays put."></canvas><span class="hint low">Drag the crosshair</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="zoom-mode" aria-label="Zoom method"><button data-value="naive" class="on">Naive</button><button data-value="cursor">Keep cursor fixed</button></span></div>
+        <div class="control"><label for="zoom-level">Zoom</label><input type="range" id="zoom-level" min="-1" max="3" step="0.01" value="0"><output for="zoom-level"></output></div>
+        <button class="btn" id="zoom-reset">Reset</button>
+      </div>
+      <p class="figcaption" id="zoom-read"></p>
+    </figure>
+
+    <p>Notice that the slider multiplies the zoom rather than adding to it. Zooming feels the same at every level only if each step scales by the same factor, so going from 100% to 200% feels like going from 800% to 1,600%. That’s why zoom shortcuts tend to double or halve the zoom, and why a mouse-wheel notch multiplies it instead of adding a fixed amount.</p>
+
+    <h2>Only draw what you can see</h2>
+    <p>Zoomed in, a big file might show a hundred of its shapes and leave twenty thousand off screen. Drawing those still costs real time even though nobody sees them. The renderer builds every path, sets every colour and hands every command to the browser or GPU, which then clips it all away. Skipping them is called <strong>culling</strong>.</p>
+    <p>The view is itself a rectangle in world coordinates. It starts at the camera and is width ÷ zoom wide and height ÷ zoom tall. Every shape has a <strong>bounding box</strong>, so the test is four comparisons:</p>
+    <code class="formula">overlap = a.x &lt; b.x + b.w  and  b.x &lt; a.x + a.w
+      and a.y &lt; b.y + b.h  and  b.y &lt; a.y + a.h</code>
+    <p>Even four comparisons per shape add up when a file has hundreds of thousands of layers, so tools keep a <strong>spatial index</strong>, a structure that answers “what’s in this rectangle?” without visiting everything. The figure uses the simplest one: a grid of 250-unit cells, each listing the shapes that reach into it. Quadtrees, R-trees and bounding volume hierarchies are the grown-up versions. They answer the same question a click asks in <a href="../selection/">chapter 11</a>, with a rectangle instead of a point.</p>
+
+    <figure class="figure" id="fig-cull">
+      <div class="canvas-wrap"><canvas aria-label="A pannable canvas over a world of thousands of shapes. A minimap in the corner shows the whole world, the current view and which shapes are being drawn."></canvas><span class="hint">Drag to pan · Ctrl+scroll to zoom</span></div>
+      <div class="controls">
+        <div class="control"><label for="cull-n">Shapes</label><input type="range" id="cull-n" min="500" max="20000" step="500" value="5000"><output for="cull-n"></output></div>
+        <button class="btn" id="cull-on" aria-pressed="true">Culling</button>
+        <button class="btn" id="cull-out" aria-label="Zoom out">−</button>
+        <button class="btn" id="cull-in" aria-label="Zoom in">+</button>
+        <button class="btn" id="cull-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="cull-read"></span><br>The minimap shows the whole world. Shapes that get drawn light up orange, and the blue rectangle is the view. Click or drag on the minimap to jump around.</p>
+    </figure>
+
+    <p>Turn culling off and push the slider up. The frame time climbs, yet the picture looks exactly the same. Then turn culling back on and zoom all the way out. Once everything is on screen there’s nothing left to cull, and the time climbs anyway. That’s what the next trick is for.</p>
+    <p>One detail is easy to miss. The index hands shapes back in whatever order its cells hold them, but shapes have to be painted from the bottom layer up, so the renderer sorts the survivors back into layer order before drawing.</p>
+
+    <h2>Less detail when it’s small</h2>
+    <p>Zoom out on a file full of app screens and each one shrinks to a few dozen pixels, with its paragraph text a pixel or two tall. Drawing that text properly means laying out every word and rasterising every glyph, all to nudge a few pixels toward grey. As <a href="../pixels/">chapter 5</a> showed, a pixel only records how much of it is covered and by what colour, so detail smaller than a pixel gets averaged away anyway.</p>
+    <p><strong>Level of detail</strong> (LOD) spends the effort only where it shows. Below a size threshold, a layer is drawn as a plain box in roughly the right colour, and its children are skipped entirely. Text too small to read becomes a grey bar, an old trick that typesetting software calls <strong>greeking</strong>. The rule here: if a layer’s shorter side covers fewer screen pixels than the threshold, draw it as a box.</p>
+
+    <figure class="figure" id="fig-lod">
+      <div class="canvas-wrap"><canvas aria-label="Sixty phone-screen designs on a pannable canvas. Layers smaller than the threshold are drawn as plain boxes and small text as grey bars."></canvas><span class="hint">Drag to pan · Ctrl+scroll to zoom</span></div>
+      <div class="controls">
+        <div class="control"><label for="lod-t">Simplify below</label><input type="range" id="lod-t" min="1" max="64" step="1" value="8"><output for="lod-t"></output></div>
+        <button class="btn" id="lod-on" aria-pressed="true">Level of detail</button>
+        <button class="btn" id="lod-tint" aria-pressed="false">Highlight boxes</button>
+        <button class="btn" id="lod-out" aria-label="Zoom out">−</button>
+        <button class="btn" id="lod-in" aria-label="Zoom in">+</button>
+        <button class="btn" id="lod-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="lod-read"></span><br>Frames that are off screen are culled first, as in the last figure, so only visible frames are counted.</p>
+    </figure>
+
+    <p>Switch on <strong>Highlight boxes</strong> to see what got simplified. At the starting zoom the picture barely changes when you toggle level of detail, but the time does. Drag the threshold up and you’ll catch the moment a layer swaps from detailed to box. That visible jump is called <strong>popping</strong>. To hide it, renderers keep the threshold small, around a few pixels, and some fade from one level to the next.</p>
+
+    <h2>Repaint only what changed</h2>
+    <p>Culling and LOD make each frame cheaper. The other approach is to stop drawing frames from scratch. When you drag one shape, almost every pixel on screen stays the same, so a renderer that keeps the last frame can repaint only what changed. That area is the <strong>dirty region</strong>: where the shape was, to erase it, and where it is now, to draw it.</p>
+    <p>Many renderers keep the frame as a grid of <strong>tiles</strong> and repaint whole tiles. To repaint a tile, clear it, then draw every shape that reaches it, clipped to the tile’s edges. Drag a shape below. The tiles that flash are the ones that got repainted, and nothing else on the canvas was touched.</p>
+
+    <figure class="figure" id="fig-tiles">
+      <div class="canvas-wrap"><canvas aria-label="Five shapes with drop shadows over a grid of tiles. Dragging a shape repaints only the tiles touched by its old and new bounds, and those tiles flash."></canvas><span class="hint">Drag a shape</span></div>
+      <div class="controls">
+        <div class="control"><label id="tiles-size-l">Tiles</label><span class="segmented" id="tiles-size" aria-labelledby="tiles-size-l"><button data-value="32">32 px</button><button data-value="64" class="on">64 px</button><button data-value="128">128 px</button></span></div>
+        <button class="btn" id="tiles-shadow" aria-pressed="true">Shadow in bounds</button>
+        <button class="btn" id="tiles-all">Repaint all</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="tiles-read">Drag a shape to see how much gets repainted.</span><br>The dashed outline is the area the renderer treats as the shape’s: its paint bounds. Pixel counts are device pixels.</p>
+    </figure>
+
+    <p>The dirty region has to cover everything the shape paints, not just its outline: strokes, shadows, blurs, and the extra pixel of anti-aliasing around every edge. Turn off <strong>Shadow in bounds</strong> and drag again. The edges of the shadow now fall outside the repainted tiles, so stale bits of it stay behind, the classic smear of a dirty-rectangle bug. <strong>Repaint all</strong> cleans it up.</p>
+    <p>Tile size is a trade-off. Small tiles hug the change tightly, but every repaint has a fixed cost, and a shape that spans many tiles gets drawn once per tile. Big tiles waste pixels. Tiles help panning too: the ones still on screen can simply be moved, so only the strip scrolling into view needs drawing. Browsers raster web pages in tiles for the same reasons, and map apps fetch the world as tiles.</p>
+
+    <h2>The frame budget</h2>
+    <p>All of this exists to meet a deadline. A 60 Hz screen shows a new image every 16.7 ms, and a 120 Hz screen every 8.3 ms. Input handling, your drawing code and the browser’s own work all have to fit inside that window. Miss it and the screen shows the old image again, which you feel as a stutter, usually called <strong>jank</strong>.</p>
+    <p>The graph measures, with <code>performance.now()</code>, how long this page spends drawing each frame of the canvas above it. Pan around or press <strong>Auto-pan</strong>, then turn culling and level of detail off. Every layer here has a name, so without level of detail there’s a lot of text to draw.</p>
+
+    <figure class="figure" id="fig-budget">
+      <div class="canvas-wrap"><canvas aria-label="A pannable canvas of thousands of labelled shapes, used to measure how long each frame takes to draw."></canvas><span class="hint">Drag to pan · Ctrl+scroll to zoom</span></div>
+      <div class="canvas-wrap"><canvas aria-label="A bar chart of the time taken to draw each recent frame, with lines at the 8.3 ms and 16.7 ms frame budgets."></canvas></div>
+      <div class="controls">
+        <button class="btn" id="budget-play" aria-pressed="false">Auto-pan</button>
+        <button class="btn" id="budget-cull" aria-pressed="true">Culling</button>
+        <button class="btn" id="budget-lod" aria-pressed="true">Level of detail</button>
+        <div class="control"><label for="budget-n">Shapes</label><input type="range" id="budget-n" min="1000" max="20000" step="1000" value="10000"><output for="budget-n"></output></div>
+        <button class="btn" id="budget-out" aria-label="Zoom out">−</button>
+        <button class="btn" id="budget-in" aria-label="Zoom in">+</button>
+        <button class="btn" id="budget-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="budget-read" aria-live="off"></span><br><span class="c3">Green</span> bars fit a 120 Hz frame, <span class="c2">orange</span> ones fit 60 Hz, and <span style="color: var(--danger); font-weight: 700">red</span> ones miss both.</p>
+    </figure>
+
+    <p>These are honest numbers from your device, so they vary. A fast laptop may shrug off 20,000 shapes that bring a phone to its knees. They also understate the true cost a little. Browsers can hand part of the canvas work to the GPU after the page’s code returns, and they deliberately blur <code>performance.now()</code> to defend against timing attacks, so single readings are noisy. During auto-pan, the frames-per-second figure comes from the time between animation frames, which is the number your eyes care about.</p>
+
+    <h2>Challenge: find the hidden note</h2>
+    <p>Someone left a note in this file, far too small to read at normal zoom. The ring on the minimap marks the spot. Get there, then zoom in until you can read it.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="A pannable canvas of shapes with a minimap. A purple ring on the minimap marks a tiny hidden note; an arrow points toward it when it is off screen."></canvas><span class="hint">Drag to pan · Ctrl+scroll to zoom</span></div>
+      <div class="controls">
+        <button class="btn" id="challenge-out" aria-label="Zoom out">−</button>
+        <button class="btn" id="challenge-in" aria-label="Zoom in">+</button>
+        <button class="btn" id="challenge-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="challenge-read" aria-live="polite"></span></p>
+    </figure>
+    <aside class="challenge" data-challenge="infinite-canvas-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Find the hidden note and zoom in to at least 1,600% with all of it on screen.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>A camera is a position and a zoom: screen = (world − camera) × zoom, and world = screen ÷ zoom + camera.</li>
+      <li>To zoom toward the cursor, find the world point under it first, then set the camera to cursorWorld − cursorScreen ÷ newZoom.</li>
+      <li>Culling skips every shape whose bounding box misses the view, and a spatial index finds the rest without visiting every shape.</li>
+      <li>Level of detail draws small layers as boxes and small text as grey bars, because detail below a pixel is averaged away.</li>
+      <li>Tiles and dirty rectangles repaint only what changed, as long as the bounds include shadows, strokes and anti-aliasing.</li>
+      <li>A frame gets 16.7 ms at 60 Hz and only 8.3 ms at 120 Hz, and the browser needs some of that time too.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../pencil/"><small>Previous · Chapter 12</small><span>← How a shaky line becomes a smooth curve</span></a>
+      <a class="next" href="../multiplayer/"><small>Next · Chapter 14</small><span>How undo and multiplayer work →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
+  <script src="infinite-canvas.js"></script>
+</body>
+</html>
