@@ -739,4 +739,108 @@
     Kit.ui.slider(document.getElementById('align-width'), function (v) { width = v; st.redraw(); }, function (v) { return v + 'px'; });
     st.redraw();
   })();
+
+  /* ---------------- Challenge: match the outline ---------------- */
+  (function () {
+    var fig = document.getElementById('fig-challenge');
+    if (!fig) return;
+    var out = document.getElementById('ch-readout');
+    // The target: a 20px stroke with miter joins and a limit of 2.4. That keeps the points on the 110° and
+    // 64° corners (miter length ÷ w = 1.22 and 1.89) and bevels the 40° and 26° ones (2.92 and 4.45).
+    // Any limit from 1.9 to 2.9 draws the same outline.
+    var GOAL = { width: 20, limit: 2.4 };
+    var join = 'miter', width = 10, limit = 4;
+
+    // A zigzag whose corners get sharper from left to right: 110°, 64°, 40° and 26°. Each segment after
+    // the first climbs or drops exactly one unit, so the peaks and the valleys line up.
+    var PHI = [-17, 53, -63, 77, -77];
+    var UNIT = [{ x: 0, y: 0 }];
+    PHI.forEach(function (deg, i) {
+      var a = deg / DEG, len = i ? 1 / Math.abs(Math.sin(a)) : 1.2, q = UNIT[UNIT.length - 1];
+      UNIT.push({ x: q.x + len * Math.cos(a), y: q.y + len * Math.sin(a) });
+    });
+    var BOX = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    UNIT.forEach(function (p) {
+      BOX.x0 = Math.min(BOX.x0, p.x); BOX.y0 = Math.min(BOX.y0, p.y);
+      BOX.x1 = Math.max(BOX.x1, p.x); BOX.y1 = Math.max(BOX.y1, p.y);
+    });
+
+    /** The zigzag scaled uniformly (so its angles never change) and centred in a w × h canvas. */
+    function fit(w, h) {
+      var bw = BOX.x1 - BOX.x0, bh = BOX.y1 - BOX.y0;
+      var k = Math.min((w - 60) / bw, (h - 108) / bh);
+      var ox = (w - k * bw) / 2 - k * BOX.x0, oy = (h - k * bh) / 2 - k * BOX.y0;
+      return UNIT.map(function (p) { return { x: ox + p.x * k, y: oy + p.y * k }; });
+    }
+
+    /** Outline of a polyline stroked with butt caps and miter joins that fall back to bevels past `lim`. */
+    function outlineOf(pts, wd, lim) {
+      var h = wd / 2, n = pts.length, right = [], left = [];
+      function end(a, b, at) {
+        var d = M.norm(M.sub(b, a));
+        right.push({ x: at.x - d.y * h, y: at.y + d.x * h });
+        left.push({ x: at.x + d.y * h, y: at.y - d.x * h });
+      }
+      end(pts[0], pts[1], pts[0]);
+      for (var i = 1; i < n - 1; i++) {
+        var g = S.joinGeometry(pts[i - 1], pts[i], pts[i + 1], wd, lim);
+        var outer = g.miter ? [g.o1, g.tip, g.o2] : [g.o1, g.o2];
+        // side > 0: the outside of this corner is on the path's right.
+        if (g.side > 0) { right.push.apply(right, outer); left.push(g.inner); }
+        else { left.push.apply(left, outer); right.push(g.inner); }
+      }
+      end(pts[n - 2], pts[n - 1], pts[n - 1]);
+      return right.concat(left.reverse());
+    }
+
+    /** What a corner with this miter ratio looks like under a join and a limit. */
+    function shapeOf(ratio, j, lim) { return j === 'round' ? 'round' : j === 'bevel' || ratio > lim ? 'bevel' : 'miter'; }
+
+    var st = Kit.stage(fig.querySelector('canvas'), function (ctx, w, h) {
+      var c = C(), pts = fit(w, h);
+      D.grid(ctx, w, h);
+
+      // Your stroke, drawn by the canvas itself.
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = c.accent2;
+      ctx.lineWidth = width;
+      ctx.lineJoin = join;
+      ctx.miterLimit = limit;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      pts.forEach(function (p, i) { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
+      ctx.stroke();
+      ctx.restore();
+
+      D.polyline(ctx, outlineOf(pts, GOAL.width, GOAL.limit), c.accent4, 1.8, true, [6, 4]);
+      D.polyline(ctx, pts, c.ink, 1.2);
+
+      // Each corner's angle, green once your corner has the same shape as the target's.
+      var matched = 0;
+      for (var i = 1; i < pts.length - 1; i++) {
+        var g = S.joinGeometry(pts[i - 1], pts[i], pts[i + 1], GOAL.width, GOAL.limit);
+        var ok = shapeOf(g.ratio, join, limit) === (g.miter ? 'miter' : 'bevel');
+        if (ok) matched++;
+        var outward = M.norm(M.sub(g.tip, pts[i])), reach = GOAL.width / 2 * (g.miter ? g.ratio : 1) + 18;
+        var lp = inside({ x: pts[i].x + outward.x * reach, y: pts[i].y + outward.y * reach + 4 }, w, h, 26);
+        D.label(ctx, Math.round(g.theta * DEG) + '°' + (ok ? ' ✓' : ''), lp.x, lp.y, { align: 'center', size: 12, mono: true, color: ok ? c.accent3 : c.danger, bg: c.surface });
+      }
+
+      var dw = width - GOAL.width, widthOk = Math.abs(dw) < 0.5;
+      if (widthOk && matched === 4) {
+        out.textContent = 'Width, join and miter limit all match: that’s the outline.';
+        if (window.Site) Site.solve('strokes-1');
+      } else {
+        out.textContent = (widthOk ? 'Width matches' : 'Width: ' + Math.abs(dw) + 'px too ' + (dw < 0 ? 'thin' : 'thick')) +
+          ' · Corners: ' + matched + ' of 4 match';
+      }
+    }, { aspect: 0.42, minHeight: 230, maxHeight: 340 });
+
+    Kit.ui.segmented(document.getElementById('ch-join'), function (v) { join = v; st.redraw(); });
+    Kit.ui.slider(document.getElementById('ch-width'), function (v) { width = v; st.redraw(); }, function (v) { return v + 'px'; });
+    Kit.ui.slider(document.getElementById('ch-limit'), function (v) { limit = v; st.redraw(); }, function (v) {
+      return v.toFixed(1) + ' (' + (S.limitAngle(v) * DEG).toFixed(0) + '°)';
+    });
+  })();
 })();

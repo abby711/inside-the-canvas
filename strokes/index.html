@@ -22,7 +22,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
-    <span class="topbar-meta">Chapter 2 of 8<span class="long"> · Strokes</span></span>
+    <span class="topbar-meta">Chapter 2 of 14<span class="long"> · Strokes</span></span>
   </header>
 
   <main class="article">
@@ -109,6 +109,24 @@
 
     <p>Inside strokes never paint outside the shape’s outline, which is why many design tools default to them on rectangles and frames. A 120 × 40 button stays 120 × 40 when you give it a border, much like a CSS border under <code>box-sizing: border-box</code>. Centre and outside strokes add <code>w/2</code> or <code>w</code> on every side. When you export an inside or outside stroke to SVG, the exporter has to fake it as well, typically with a clip path or by converting the stroke into a filled outline.</p>
 
+    <h2>Your turn</h2>
+    <p>The dashed outline is this zigzag stroked with one width, one join and one miter limit. Its two gentler corners kept their points and its two sharpest ones were cut flat. Can you work out the settings? The angle at each corner is the θ from the miter formula.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="A zigzag path with corners of 110, 64, 40 and 26 degrees, stroked with your settings, and a dashed target outline in which the two gentler corners are mitered and the two sharpest are beveled"></canvas></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="ch-join" aria-label="Join"><button data-value="miter" class="on">Miter</button><button data-value="round">Round</button><button data-value="bevel">Bevel</button></span></div>
+        <div class="control"><label for="ch-width">Width</label><input type="range" id="ch-width" min="4" max="40" step="1" value="10"><output for="ch-width"></output></div>
+        <div class="control"><label for="ch-limit">Miter limit</label><input type="range" id="ch-limit" min="1" max="8" step="0.1" value="4"><output for="ch-limit"></output></div>
+      </div>
+      <p class="figcaption"><span class="readout" id="ch-readout" aria-live="polite"></span></p>
+    </figure>
+    <aside class="challenge" data-challenge="strokes-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Pick the width, join and miter limit that make your stroke fill the dashed outline exactly.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
     <h2>What to take away</h2>
     <ul>
       <li>A stroke is a filled shape: the region between two offset curves at ±<code>w/2</code> from the path.</li>
@@ -130,6 +148,7 @@
   </footer>
 
   <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
   <script src="strokes.js"></script>
 </body>
 </html>
