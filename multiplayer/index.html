@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How Undo and Multiplayer Editing Work in Design Tools | Inside the Canvas</title>
+  <meta name="description" content="Two simulated clients, a server and a latency slider: see how design tools handle undo stacks, coalescing, last-writer-wins merging and fractional indexing.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/multiplayer/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How undo and multiplayer work">
+  <meta property="og:description" content="An interactive explainer of undo history, coalescing, last-writer-wins multiplayer, fractional indexing and per-person undo.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/multiplayer/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+  <style>
+    /* Chapter-local: disabled buttons, and a pair of buttons per client that stay together when controls wrap. */
+    .btn:disabled { opacity: .45; cursor: default; }
+    .btn:disabled:hover { border-color: var(--border); }
+    .pair { display: inline-flex; gap: 6px; align-items: center; }
+    .pair .who { font-size: 13px; font-weight: 800; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 14 of 14<span class="long"> · Undo and multiplayer</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 14 · Undo and multiplayer</p>
+    <h1>How undo and multiplayer work</h1>
+    <p class="lede">Press Ctrl+Z or ⌘Z and your last change disappears. Share a file, and two people can drag the same shape at the same time without wrecking each other’s work. Both features rest on one idea: describe every edit as a small change that can be sent, merged or reversed.</p>
+
+    <h2>Undo is a stack with a pointer</h2>
+    <p>The simplest useful history is a list of the steps you’ve taken, plus a pointer that marks how many of them are applied. <strong>Undo</strong> moves the pointer back one step and reverses that step. <strong>Redo</strong> moves it forward and replays the step. Nothing is deleted when you undo. The step just waits on the far side of the pointer.</p>
+    <p>Then you do something new. The steps after the pointer were built on a version of the file that no longer exists, so the new step replaces all of them. That’s why Redo stops working once you make a change: the <strong>redo branch</strong> has been thrown away. Try it below. Make a few changes, undo twice, then move a shape.</p>
+
+    <figure class="figure" id="fig-stack">
+      <div class="canvas-wrap"><canvas aria-label="A small editor with three shapes and, underneath, the undo history as a row of steps with an orange pointer between the applied steps and the ones that can be redone."></canvas><span class="hint">Drag or click a shape</span></div>
+      <div class="controls">
+        <button class="btn" id="stack-add">Add shape</button>
+        <button class="btn" id="stack-colour">Recolour</button>
+        <button class="btn" id="stack-delete">Delete</button>
+        <button class="btn" id="stack-undo">Undo</button>
+        <button class="btn" id="stack-redo">Redo</button>
+        <button class="btn" id="stack-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="stack-read" aria-live="polite"></span><br>With the canvas focused, Ctrl+Z or ⌘Z undoes, adding Shift redoes, the arrow keys nudge, and [ and ] pick a shape.</p>
+    </figure>
+
+    <p>Some editors keep the abandoned branches instead. Vim, for one, records an <strong>undo tree</strong> that you can walk back through. Most design tools stick to a straight line.</p>
+
+    <h2>Commands or snapshots</h2>
+    <p>So what goes in the list? There are two classic answers. A <strong>snapshot</strong> history stores a copy of the whole file after every step, and undo swaps the previous copy back in. It’s simple and hard to get wrong, but every step costs as much as the whole file.</p>
+    <p>A <strong>command</strong> history stores only what changed, plus enough to reverse it. “B’s x went from 120 to 180” is undone by setting x back to 120. The catch is that every kind of edit needs a correct inverse. Deleting a layer, for example, has to remember the whole layer and where it sat, or undo couldn’t put it back.</p>
+    <p>Below, the same history is kept both ways. Make some changes and watch the two sizes, then give the rest of the file more layers. The commands don’t care how big the file is.</p>
+
+    <figure class="figure" id="fig-memory">
+      <div class="canvas-wrap"><canvas aria-label="The small editor again, with two bars underneath comparing the bytes needed to store the history as commands and as full snapshots."></canvas><span class="hint">Drag or click a shape</span></div>
+      <div class="controls">
+        <div class="control"><label for="memory-extra">Other layers</label><input type="range" id="memory-extra" min="0" max="10000" step="500" value="1000"><output for="memory-extra"></output></div>
+        <button class="btn" id="memory-add">Add shape</button>
+        <button class="btn" id="memory-colour">Recolour</button>
+        <button class="btn" id="memory-delete">Delete</button>
+        <button class="btn" id="memory-undo">Undo</button>
+        <button class="btn" id="memory-redo">Redo</button>
+        <button class="btn" id="memory-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="memory-read"></span><br>Sizes are the JSON each method would store. Each block in a bar is one stored step, and the snapshot history also keeps the starting state.</p>
+    </figure>
+
+    <p>Real editors often land in between. If the document is <strong>immutable</strong>, each edit builds a new version that shares every unchanged part with the old one, so keeping a “snapshot” only costs the parts that changed. That’s how persistent data structures work, and libraries such as Immer bring the idea to JavaScript.</p>
+
+    <h2>One drag, one undo</h2>
+    <p>Dragging a shape produces a pointer event roughly every frame, sixty or more a second, and each one moves the shape a little. Record each as a step and a one-second drag leaves dozens of them. Undo would then walk the shape back a few pixels at a time.</p>
+    <p>The fix is <strong>coalescing</strong>: when a new step continues the previous one, merge them. For each property, keep the oldest “before” and the newest “after”, so the merged step goes straight from where the drag started to where it ended. Pointer down and pointer up mark where a drag begins and ends. Typing and arrow-key nudges have no such boundaries, so editors often merge steps that arrive close together in time. Here, nudges less than a second apart merge.</p>
+
+    <figure class="figure" id="fig-coalesce">
+      <div class="canvas-wrap"><canvas aria-label="The small editor with its undo history. With coalescing on, each drag becomes one step; with it off, every pointer move becomes its own step."></canvas><span class="hint">Drag a shape</span></div>
+      <div class="controls">
+        <button class="btn" id="coalesce-on" aria-pressed="true">Coalesce</button>
+        <button class="btn" id="coalesce-undo">Undo</button>
+        <button class="btn" id="coalesce-redo">Redo</button>
+        <button class="btn" id="coalesce-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="coalesce-read" aria-live="polite"></span><br>The number in brackets is how many raw steps were merged into each one.</p>
+    </figure>
+
+    <p>Turn coalescing off, drag a shape in a loop, then try undoing it. Notice too that coalescing never merges across an undo: once you’ve stepped back, your next action always starts a new step.</p>
+
+    <h2>Two people, one file</h2>
+    <p>Now add a second person. Each person’s app is a <strong>client</strong> with its own copy of the file. When you edit, your client applies the change straight away, so it feels instant, and sends it to the server. The server is the referee. It applies changes in the order they arrive, numbers each one, and passes it on to everyone, including you, so your client knows it landed.</p>
+    <p>The trick is in what counts as a change. If it were “here is the whole rectangle”, two people editing one rectangle would overwrite each other completely. Instead, each change names a single property: “rectangle R, colour = purple”. Two people changing different properties of the same shape don’t conflict at all, and both changes survive. Only when two people change the same property of the same shape at once does one of them lose. The rule is <strong>last writer wins</strong> (LWW), where “last” means last to reach the server, not last by anyone’s clock.</p>
+    <p>Figma has written that its multiplayer works much like this: the server is the central authority, and conflicts are settled property by property, with the last value the server receives winning. Try both buttons below, and drag the shapes around in either client. Each dot is a message, filled on the way to the server and hollow on the way back.</p>
+
+    <figure class="figure" id="fig-lww">
+      <div class="canvas-wrap"><canvas aria-label="Two simulated clients, A and B, each showing its own copy of a file with a rectangle and a circle, connected through a server. Edits travel as dots along the links, and the server numbers each change."></canvas><span class="hint">Drag a shape in either client</span></div>
+      <div class="controls">
+        <div class="control"><label for="lww-la">A ↔ server</label><input type="range" id="lww-la" min="0" max="1500" step="50" value="400"><output for="lww-la"></output></div>
+        <div class="control"><label for="lww-lb">B ↔ server</label><input type="range" id="lww-lb" min="0" max="1500" step="50" value="400"><output for="lww-lb"></output></div>
+        <button class="btn" id="lww-split">Move + recolour at once</button>
+        <button class="btn" id="lww-same">Both recolour at once</button>
+        <button class="btn" id="lww-a">A recolours</button>
+        <button class="btn" id="lww-b">B recolours</button>
+        <button class="btn" id="lww-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="lww-read"></span><br>A recolours in blue or green, B in purple or red. Latency is one way, so a round trip takes twice as long.</p>
+    </figure>
+
+    <p>There’s one subtlety, which Figma has also described. Say you recolour a shape, and before your change reaches the server, someone else’s earlier recolour comes back from it. If your client applied it, your shape would flip to their colour and then back to yours when your own change returned. So while one of your changes to a property is still on its way, your client ignores incoming values for that property. That’s safe: the server hasn’t seen your change yet, so it will order it after theirs, and yours will win everywhere. Press <strong>Both recolour at once</strong> and watch for the red “ignored” notes.</p>
+
+    <h2>Ordering without conflicts</h2>
+    <p>Layers have an order, and the obvious way to store it is a position: 0, 1, 2, 3. But inserting a layer near the top changes the position of every layer below it, so one small edit turns into many. Worse, when two people insert at once, their renumberings collide.</p>
+    <p><strong>Fractional indexing</strong> avoids renumbering. Each layer gets an order key, and layers are sorted by key. To insert between two layers, make a new key that sorts between theirs. Only the new layer gets a key, and no other layer changes. Figma has written that it orders layers this way.</p>
+    <p>Numbers seem natural, since 0.375 sits between 0.25 and 0.5, but a 64-bit float runs out of room after about fifty inserts at the same spot. So the keys here are strings: base-62 fractions with the “0.” left off, using the digits 0–9, A–Z and a–z, which sort in that order. “V” stands for 31/62, which is 0.5. Between “V” and “W” there’s no digit left, so the key grows a place: “VV”. Strings never run out of room.</p>
+    <p>Two people inserting at the same spot at the same moment would still compute the same key, and then their clients could disagree about which layer comes first. The fix is to end every new key with something unique to the client that made it, here its letter. The keys then always differ, and every client sorts them the same way.</p>
+
+    <figure class="figure" id="fig-order">
+      <div class="canvas-wrap"><canvas aria-label="Two clients' layer lists side by side, each layer with its order key. An orange marker shows where the next layer will be inserted. New layers travel to the other client after a delay."></canvas><span class="hint">Click a gap to insert</span></div>
+      <div class="controls">
+        <div class="control"><label for="order-gap">Insert at</label><input type="range" id="order-gap" min="0" max="4" step="1" value="2"><output for="order-gap"></output></div>
+        <button class="btn" id="order-a">A inserts</button>
+        <button class="btn" id="order-b">B inserts</button>
+        <button class="btn" id="order-both">Both insert at once</button>
+        <button class="btn" id="order-tags" aria-pressed="true">Client tag</button>
+        <button class="btn" id="order-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="order-read" aria-live="polite"></span><br>New layers take 0.9 s to reach the other client. Turn off <strong>Client tag</strong> and press <strong>Both insert at once</strong> to see the clash.</p>
+    </figure>
+
+    <p>Some implementations add one refinement: a variable-length integer part in front of the fraction, so that adding layer after layer at the end doesn’t make keys grow quickly, as they do here if you keep inserting at the bottom. Keys only get long when many inserts land in the same tiny gap.</p>
+
+    <h2>Undo when you’re not alone</h2>
+    <p>Multiplayer makes undo trickier. You move a shape, your colleague recolours it, and you press Undo. If undo simply reversed the last change in the file, it would take away your colleague’s colour, which isn’t what you asked for. So collaborative tools generally give each person their own undo history, and Undo reverses only your own changes.</p>
+    <p>Undo also stops being a private rewind. It becomes a new edit, “set x back to 34”, which goes through the server like any other, so everyone sees it. That raises a new question: what if someone has changed the same property since? This demo leaves their newer value alone and only puts back properties that still hold the value you left. Tools differ on the details, but the goal is the same: your undo shouldn’t eat someone else’s work.</p>
+
+    <figure class="figure" id="fig-mpundo">
+      <div class="canvas-wrap"><canvas aria-label="The two simulated clients again, each with its own undo stack listed underneath. Undo can be set to revert only your own changes or the last change in the file."></canvas><span class="hint">Drag a shape in either client</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="mpundo-scope" aria-label="What undo reverts"><button data-value="mine" class="on">Only my changes</button><button data-value="file">Last change in the file</button></span></div>
+        <button class="btn" id="mpundo-scene">Set the scene</button>
+        <span class="pair"><span class="who c1">A</span><button class="btn" id="mpundo-undo-a">Undo</button><button class="btn" id="mpundo-redo-a">Redo</button></span>
+        <span class="pair"><span class="who c4">B</span><button class="btn" id="mpundo-undo-b">Undo</button><button class="btn" id="mpundo-redo-b">Redo</button></span>
+        <div class="control"><label for="mpundo-lat">Latency</label><input type="range" id="mpundo-lat" min="0" max="1500" step="50" value="300"><output for="mpundo-lat"></output></div>
+        <button class="btn" id="mpundo-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="mpundo-read" aria-live="polite"></span> <span class="readout" id="mpundo-status"></span><br><strong>Set the scene</strong> moves the rectangle in A, then recolours it in B. Then try A’s Undo in each mode.</p>
+    </figure>
+
+    <h2>When last writer wins isn’t enough</h2>
+    <p>Property-level last-writer-wins suits shapes, where most properties hold a single value like a colour or a position. It suits text badly. If two people type into the same paragraph and the paragraph is one property, one person’s typing simply vanishes. Text has to be merged a character at a time.</p>
+    <p>Two families of techniques do that. <strong>Operational transformation</strong> (OT) adjusts each incoming edit to account for the edits it raced with: if someone inserted three characters before your cursor, your insert shifts three places along. Google Docs is the best-known user. <strong>CRDTs</strong> (conflict-free replicated data types) give every character a permanent, unique, ordered ID, much like the fractional keys with client tags above, so that any two copies that have received the same edits end up identical, whatever order the edits arrived in, even without a central server. Libraries such as Yjs and Automerge implement them. The price is bookkeeping: an ID for every character, and markers that remember the deleted ones.</p>
+    <p>Figma has written that its approach was inspired by CRDTs, but that having a central server let it keep things much simpler. A server that decides the order of everything is the shortcut that makes the rest of this chapter work.</p>
+
+    <h2>Challenge: the first click wins</h2>
+    <p>With last-writer-wins, the change that reaches the server last wins. Usually that’s also the last click, but it doesn’t have to be. Each button below paints the rectangle in its client’s colour.</p>
+
+    <figure class="figure" id="fig-race">
+      <div class="canvas-wrap"><canvas aria-label="Two simulated clients sharing one rectangle through a server. Each client can paint it its own colour, and each link has its own latency."></canvas></div>
+      <div class="controls">
+        <div class="control"><label for="race-la">A ↔ server</label><input type="range" id="race-la" min="0" max="1500" step="50" value="300"><output for="race-la"></output></div>
+        <div class="control"><label for="race-lb">B ↔ server</label><input type="range" id="race-lb" min="0" max="1500" step="50" value="300"><output for="race-lb"></output></div>
+        <button class="btn" id="race-a">A paints it blue</button>
+        <button class="btn" id="race-b">B paints it purple</button>
+        <button class="btn" id="race-reset">Reset</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="race-read" aria-live="polite"></span> <span class="readout" id="race-status"></span></p>
+    </figure>
+    <aside class="challenge" data-challenge="multiplayer-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Get A and B to recolour the rectangle at nearly the same time, and make the client that clicked first win.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>An undo history is a list of steps plus a pointer. A new action after an undo throws away the redo branch.</li>
+      <li>Commands store only what changed and how to reverse it. Snapshots store the whole file at every step.</li>
+      <li>Coalescing turns a drag, or a burst of nudges, into one undo step: the oldest “before” and the newest “after”.</li>
+      <li>In multiplayer, each client applies its own edits at once and a server puts everything in order. For each property, the change that reaches the server last wins.</li>
+      <li>Fractional indexing orders layers with keys that always fit between their neighbours, and a client tag keeps simultaneous inserts apart.</li>
+      <li>Each person undoes only their own changes, and an undo is just another edit sent to everyone.</li>
+    </ul>
+
+    <h2>Thanks for reading</h2>
+    <p>That’s the last chapter of Inside the Canvas. From the first Bézier curve to two people dragging the same rectangle, every figure on this site runs on the same plain arithmetic you’ve been poking at all along. Thank you for reading, and for dragging all those points around. Head <a href="../">back to the contents</a> to revisit a chapter or pick up a challenge you skipped.</p>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../infinite-canvas/"><small>Previous · Chapter 13</small><span>← How an infinite canvas stays fast</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
+  <script src="multiplayer.js"></script>
+</body>
+</html>
