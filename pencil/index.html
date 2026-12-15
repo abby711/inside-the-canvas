@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How the Pencil Tool Works: Smoothing and Curve Fitting | Inside the Canvas</title>
+  <meta name="description" content="Draw a stroke and watch it become a path: raw pointer samples, smoothing, Ramer–Douglas–Peucker simplification, Schneider’s curve fitting and sharp corners.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/pencil/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How a shaky line becomes a smooth curve">
+  <meta property="og:description" content="An interactive explainer of the pencil tool: sampling, smoothing, simplifying and fitting Bézier curves to freehand strokes.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/pencil/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+  <style>
+    /* Chapter-local: drawing canvases get a crosshair, and the fitter's steps read as a numbered list. */
+    .figure canvas.ink { cursor: crosshair; }
+    .steps li { margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 12 of 14<span class="long"> · Pencil</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 12 · Pencil</p>
+    <h1>How a shaky line becomes a smooth curve</h1>
+    <p class="lede">Drag the pencil across a canvas and the tool receives a few hundred wobbly dots. A moment later you have a tidy path with a handful of anchors you can edit. In between sit a few small algorithms. The figures below start with sample strokes, and you can draw your own on any of them.</p>
+
+    <h2>Every stroke starts as dots</h2>
+    <p>Your mouse, pen or finger never sends a line. It sends positions, one sample at a time: a typical mouse reports 125 times a second or more, and an Apple Pencil 240 times. The browser passes them to the page as <strong>pointer events</strong>, each with a position, a timestamp and, for pens, a pressure.</p>
+    <p>The screen only redraws 60 or 120 times a second, so browsers usually bundle the samples that arrive between two frames and fire one <code>pointermove</code> for the latest. The others aren’t lost: calling <code>getCoalescedEvents()</code> on that event returns all of them. A drawing app should always ask, because a quick stroke covers a lot of ground between frames.</p>
+
+    <figure class="figure" id="fig-raw">
+      <div class="canvas-wrap"><canvas class="ink" aria-label="A freehand stroke shown as the individual samples the pointer reported. Orange dots came with pointermove events, hollow blue dots are coalesced samples from between frames. The biggest gap between two samples is marked."></canvas><span class="hint">Draw with your finger, pen or mouse</span></div>
+      <div class="controls">
+        <button class="btn" id="raw-extras" aria-pressed="true">Coalesced events</button>
+        <button class="btn" id="raw-sample">Sample</button>
+        <span class="readout" id="raw-read" aria-live="polite"></span>
+      </div>
+      <p class="figcaption"><span class="c2">Orange</span>: one sample per <code>pointermove</code>. <span class="c1">Blue</span>: the extra samples from <code>getCoalescedEvents()</code>. <span id="raw-support"></span></p>
+    </figure>
+
+    <p>The samples are spaced in time, not in distance. Where the pen moves slowly, as at the tops of the loops, they bunch up. Where it moves fast, they spread out. Switch off <strong>Coalesced events</strong> and the fast stretches turn into long straight segments, which is exactly what you’d see in an app that only listens to <code>pointermove</code>. Some browsers also offer <code>getPredictedEvents()</code>, a guess at where the pen is heading, which apps can use to hide a little latency.</p>
+
+    <h2>Smoothing out the wobble</h2>
+    <p>Hands tremble and sensors are noisy, so raw strokes wobble. The fix is to average each point with its neighbours, and there are two common ways to do it.</p>
+    <p><strong>Exponential smoothing</strong> works live. Each new ink point moves only part of the way from the previous ink point toward the pen. Tie that fraction to the time since the last sample and the result doesn’t depend on how often the device reports:</p>
+    <code class="formula">ink = ink + α · (pen − ink)
+α   = 1 − e^(−Δt / τ)</code>
+    <p>When the pen moves steadily, the ink trails it by about τ milliseconds. A bigger τ gives a smoother line and a longer lag. A <strong>moving average</strong> instead replaces each point with the average of the points around it, before and after. Once the stroke is finished it has no lag at all, but it needs points from the future, so drawn live it has to wait for half a window. And because it averages across bends, it rounds them off: tight curls shrink.</p>
+
+    <figure class="figure" id="fig-smooth">
+      <div class="canvas-wrap"><canvas class="ink" aria-label="A wobbly spiral stroke in grey with its smoothed version in orange. During a replay, a blue ring marks the pen and an orange dot the ink, with the lag between them."></canvas><span class="hint">Draw with your finger, pen or mouse</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="smooth-mode" aria-label="Smoothing method"><button data-value="ema" class="on">Exponential</button><button data-value="ma">Moving average</button></span></div>
+        <div class="control"><label for="smooth-amt">Smoothing</label><input type="range" id="smooth-amt" min="0" max="100" step="1" value="15"><output for="smooth-amt"></output></div>
+        <button class="btn" id="smooth-play">Play</button>
+        <button class="btn" id="smooth-sample">Sample</button>
+      </div>
+      <p class="figcaption" id="smooth-read" aria-live="polite"></p>
+    </figure>
+
+    <p>Press Play to replay the stroke at the speed it was drawn and watch the orange ink chase the <span class="c1">blue</span> pen. Draw quickly and you’ll feel the same lag under your own hand. This trade-off is the knob that painting apps expose: Procreate calls it StreamLine and Photoshop calls it Smoothing. Photoshop also has a “catch-up on stroke end” option, so the end of a stroke isn’t left short when you lift the pen.</p>
+
+    <h2>Throwing points away</h2>
+    <p>Even smoothed, a stroke has hundreds of points, and most of them are redundant. Along a straight stretch, every point in the middle could go without changing the shape. The classic way to find them is the <strong>Ramer–Douglas–Peucker</strong> algorithm, published by Urs Ramer in 1972 and, independently, by David Douglas and Thomas Peucker in 1973 for simplifying lines on maps.</p>
+    <p>It’s short enough to describe in one breath. Draw a line from the first point to the last and find the point farthest from it. If that point is within a tolerance ε, everything in between can go. If not, it stays, and you repeat on the parts on either side of it.</p>
+
+    <figure class="figure" id="fig-rdp">
+      <div class="canvas-wrap"><canvas class="ink" aria-label="A hand-drawn heartbeat line. Grey dots are the original samples, the orange line joins the points the simplification keeps, and a faint orange band shows the tolerance around it."></canvas><span class="hint">Draw with your finger, pen or mouse</span></div>
+      <div class="controls">
+        <div class="control"><label for="rdp-eps">ε</label><input type="range" id="rdp-eps" min="0" max="24" step="1" value="12"><output for="rdp-eps"></output></div>
+        <button class="btn" id="rdp-step">Step</button>
+        <button class="btn" id="rdp-all">Show all</button>
+        <button class="btn" id="rdp-sample">Sample</button>
+      </div>
+      <p class="figcaption" id="rdp-read" aria-live="polite"></p>
+    </figure>
+
+    <p>The faint band reaches ε to each side of the simplified line, and every original point lies inside it. That guarantee is why the algorithm is so popular: you choose the error and it keeps only the points it needs. Flat stretches collapse to a couple of points while the spikes keep theirs. Press Step to watch the tests in order. Each one compares the points under one dashed line with ε.</p>
+
+    <h2>Fitting curves to the points</h2>
+    <p>A simplified polyline is still made of straight pieces. For a curvy stroke you either keep lots of points or the corners show. What you really want is what the pen tool would make: a few cubic Béziers, as in <a href="../curves/">chapter 1</a>. Finding them is called <strong>curve fitting</strong>, and the classic algorithm is Philip J. Schneider’s “An Algorithm for Automatically Fitting Digitized Curves” from <em>Graphics Gems</em> (1990). Paper.js’s <code>simplify()</code>, for one, is based on it. For one run of points it goes like this:</p>
+    <ol class="steps">
+      <li><strong>Tangents.</strong> Estimate the stroke’s direction at each end from the nearby points. That fixes which way the two handles point.</li>
+      <li><strong>Parameters.</strong> Give each point a value of t in proportion to how far along the stroke it is (<strong>chord-length parameterisation</strong>), so the point halfway along should land on B(0.5).</li>
+      <li><strong>Least squares.</strong> With the end points and handle directions fixed, only the two handle lengths are unknown. Choose the lengths that minimise the sum of squared distances between each point and B(t) at its t. That’s two linear equations in two unknowns.</li>
+      <li><strong>Check.</strong> Find the worst point. If it’s within the tolerance, keep the curve. If it’s close, nudge each t toward the closest spot on the curve with a Newton–Raphson step and try again.</li>
+      <li><strong>Split.</strong> Otherwise, cut the run at the worst point and fit each half the same way, giving both halves the same tangent at the cut so they join smoothly.</li>
+    </ol>
+
+    <figure class="figure" id="fig-fit">
+      <div class="canvas-wrap"><canvas class="ink" aria-label="A figure-eight stroke fitted with cubic Bézier curves. Square anchors and round handles show each curve, grey dots are the input points, and a red mark shows the point farthest from the curves."></canvas><span class="hint">Draw with your finger, pen or mouse</span></div>
+      <div class="controls">
+        <div class="control"><label for="fit-tol">Tolerance</label><input type="range" id="fit-tol" min="0" max="22" step="1" value="12"><output for="fit-tol"></output></div>
+        <button class="btn" id="fit-points" aria-pressed="true">Points</button>
+        <button class="btn" id="fit-handles" aria-pressed="true">Handles</button>
+        <button class="btn" id="fit-step">Step</button>
+        <button class="btn" id="fit-all">Show all</button>
+        <button class="btn" id="fit-sample">Sample</button>
+      </div>
+      <p class="figcaption" id="fit-read" aria-live="polite"></p>
+    </figure>
+
+    <p>A tighter tolerance means more curves. Look at any anchor between two curves and its two handles sit on one straight line, because both halves share a tangent at the split: every anchor is a smooth point. Step through to see each try, the worst miss, and where the run gets cut. Before fitting, this page lightly smooths the points (a five-point moving average) and drops any closer than 2px to the previous one, so jitter doesn’t turn into extra curves. Illustrator’s Pencil tool exposes this same accuracy-versus-smoothness trade-off as a single Fidelity slider, from Accurate to Smooth.</p>
+
+    <h2>Keeping corners sharp</h2>
+    <p>Joining every piece smoothly is a problem when you meant to draw a corner. The fitter has no way to make one, so it rounds the corner off or spends several tiny curves trying to bend sharply enough. The fix is to find the corners first, cut the stroke there and fit each piece on its own. Each piece gets its own end tangents, so neighbouring pieces can meet at an angle.</p>
+    <p>To find corners, measure how much the stroke turns at each point. Comparing a point with its immediate neighbours would see every wobble as a corner, so compare the direction from a point a little way back (12px here) with the direction to a point a little way ahead. Where the turn is bigger than a threshold, and is the sharpest nearby, call it a <strong>corner</strong>.</p>
+
+    <figure class="figure" id="fig-corners">
+      <div class="canvas-wrap"><canvas class="ink" aria-label="A zigzag that runs into a loop, fitted with curves. Red diamonds mark the corners found, labelled with how far the stroke turns there."></canvas><span class="hint">Draw with your finger, pen or mouse</span></div>
+      <div class="controls">
+        <div class="control"><label for="corners-angle">Corner at</label><input type="range" id="corners-angle" min="20" max="150" step="1" value="60"><output for="corners-angle"></output></div>
+        <button class="btn" id="corners-split" aria-pressed="true">Split at corners</button>
+        <button class="btn" id="corners-sample">Sample</button>
+      </div>
+      <p class="figcaption" id="corners-read" aria-live="polite"></p>
+    </figure>
+
+    <p>The labels give how far the stroke turns, so 0° is straight on and 180° is a full reversal. The zigzag’s corners get gentler from left to right. Raise the threshold and they start to get rounded off; lower it far enough and the last one is caught too. Switch off <strong>Split at corners</strong> to see what the fitter does on its own, and watch the magnifier, which shows the sharpest corner at three times the size. The fitting tolerance is fixed at 3px here, so the rounding is small, but it’s exactly the kind of softness you notice on an icon.</p>
+
+    <h2>Strokes with weight</h2>
+    <p>So far the result is a thin centre line, which is what a vector pencil gives you. Brush-like pens go one step further and turn the stroke into a filled shape whose width changes along the way. Each point gets a radius, from the pen’s pressure if there is one, or from its speed if not, with fast movement read as a light touch. The outline then runs up one side of the stroke, round the end, back down the other side and round the start, and gets filled like any other shape.</p>
+    <code class="formula">radius = size × (0.5 − thinning × (0.5 − pressure))</code>
+    <p>That’s the radius formula from perfect-freehand, Steve Ruiz’s open-source library for exactly this job. With thinning at 0 the width never changes, and at a pressure of 0.5 the stroke is exactly <code>size</code> wide whatever the thinning.</p>
+
+    <figure class="figure" id="fig-width">
+      <div class="canvas-wrap"><canvas class="ink" aria-label="A pen stroke drawn as a filled outline whose width changes with speed or pressure. The outline’s points can be shown."></canvas><span class="hint">Draw with your finger, pen or mouse</span></div>
+      <div class="controls">
+        <div class="control"><label for="width-size">Size</label><input type="range" id="width-size" min="4" max="32" step="1" value="16"><output for="width-size"></output></div>
+        <div class="control"><label for="width-thin">Thinning</label><input type="range" id="width-thin" min="0" max="1" step="0.01" value="0.6"><output for="width-thin"></output></div>
+        <div class="control" style="flex-wrap: wrap"><label id="width-source-l">Width from</label><span class="segmented" id="width-source" aria-labelledby="width-source-l"><button data-value="speed" class="on">Speed</button><button data-value="pressure">Pressure</button><button data-value="none">Nothing</button></span></div>
+        <button class="btn" id="width-outline" aria-pressed="false">Outline</button>
+        <button class="btn" id="width-sample">Sample</button>
+        <button class="btn" id="width-clear">Clear</button>
+      </div>
+      <p class="figcaption" id="width-read" aria-live="polite"></p>
+    </figure>
+
+    <p>The sample was drawn with a (simulated) pen, so it has pressure to show. A mouse reports a constant 0.5 while its button is down, so with a mouse only speed has anything to say. Switch on <strong>Outline</strong> to see the polygon that actually gets filled. Where the stroke bends sharply, the inner side folds over itself. This page simply fills the fold along with the rest (the nonzero rule from <a href="../fill-rules/">chapter 3</a> covers most of it), while libraries like perfect-freehand take extra care at sharp corners.</p>
+
+    <h2>Challenge: trace the S</h2>
+    <p>The dashed S below is built from six cubic Béziers: two arcs of three curves each. Trace it in one stroke. When you let go, the fitter from above turns your stroke into curves with a 5px tolerance, so a wobbly trace costs you curves.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas class="ink" aria-label="A dashed letter S inside a faint lane, to trace in one stroke. The parts you have covered turn green, points that stray outside the lane turn red, and your stroke is fitted with curves when you lift the pointer."></canvas><span class="hint">Trace with your finger, pen or mouse</span></div>
+      <div class="controls">
+        <button class="btn" id="challenge-clear">Clear</button>
+        <span class="readout" id="challenge-read" aria-live="polite"></span>
+      </div>
+    </figure>
+    <aside class="challenge" data-challenge="pencil-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Trace the S in one stroke: cover at least 90% of it, never stray more than 12px from it, and keep it steady enough that the fitter needs 6 curves or fewer.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>Input arrives as timed samples, sparse where you move fast. <code>getCoalescedEvents()</code> recovers the ones between frames.</li>
+      <li>Smoothing trades wobble for lag. Exponential smoothing trails the pen by about τ; a moving average has no lag afterwards but rounds bends.</li>
+      <li>Ramer–Douglas–Peucker keeps only the points needed to stay within ε of the original stroke.</li>
+      <li>Schneider’s fitter turns points into a few cubic Béziers: least squares for the handle lengths, Newton–Raphson to refine, and a split at the worst point when one curve isn’t enough.</li>
+      <li>Corners have to be found first and the stroke cut there, or the fitter rounds them off.</li>
+      <li>Variable-width strokes are filled outlines, with a radius from pressure or speed at every point.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../selection/"><small>Previous · Chapter 11</small><span>← How a click finds the right shape</span></a>
+      <a class="next" href="../infinite-canvas/"><small>Next · Chapter 13</small><span>How an infinite canvas stays fast →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
+  <script src="pencil.js"></script>
+</body>
+</html>
