@@ -22,7 +22,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
-    <span class="topbar-meta">Chapter 7 of 8<span class="long"> · Snapping</span></span>
+    <span class="topbar-meta">Chapter 7 of 14<span class="long"> · Snapping</span></span>
   </header>
 
   <main class="article">
@@ -99,6 +99,19 @@ then:          snap if |nearest − line| ≤ threshold</code>
     </figure>
     <p>The arrow keys move the rectangle a tenth of a pixel at a time, so you can watch the edge pixels fade in and out. Two caveats keep this honest. Rounding helps when the zoom and the screen’s pixel ratio map canvas units onto whole device pixels (100% on a 1× or 2× screen, say). And strokes have their own version of the problem: a 1-pixel stroke centred on a whole-pixel edge straddles two pixels, which is why crisp hairlines often sit on half-pixel coordinates.</p>
 
+    <h2>Your turn</h2>
+    <p>Here’s a job smart guides were made for. A and B don’t line up with each other, so C has two tops it could snap to. The dashed line is the one that counts. Snapping is on with an 8px threshold, so let it do the fiddly part.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="Rectangles A and B in a row with a gap between them, a dashed line along A's top edge, and a draggable rectangle C that snaps to edges, centres and equal spacing"></canvas><span class="hint">Drag C</span></div>
+      <p class="figcaption"><span class="readout" id="ch-readout" aria-live="polite"></span></p>
+    </figure>
+    <aside class="challenge" data-challenge="snapping-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Drop C between A and B so the two gaps are equal and C’s top lines up with A’s.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
     <h2>What to take away</h2>
     <ul>
       <li>Snap candidates are the edges and centres of other layers and of the parent frame, and x and y snap independently.</li>
@@ -121,6 +134,7 @@ then:          snap if |nearest − line| ≤ threshold</code>
   </footer>
 
   <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
   <script src="snapping.js"></script>
 </body>
 </html>

@@ -958,4 +958,88 @@
     ready = true;
     st.redraw();
   })();
+
+  /* ---------------- Challenge: slot C into the row ---------------- */
+  (function () {
+    var fig = document.getElementById('fig-challenge');
+    if (!fig) return;
+    var out = document.getElementById('ch-readout');
+    var THR = 8, ready = false, res = null, lists = null, frame = null, prev = null, last = null, drag;
+    // All three are 56 tall and B sits 14px lower than A. Then every way C could snap to B (top, middle
+    // or bottom against any of B's lines) is at least 14px from A's top, so the right spot has room
+    // around it. The slot between A and B is off-centre, so its equal-spacing position never competes
+    // with the frame's centre line.
+    var A = { id: 'A', x: 0, y: 0, w: 64, h: 56 }, B = { id: 'B', x: 0, y: 0, w: 72, h: 56 }, Cr = { id: 'C', x: 0, y: 0, w: 56, h: 56 };
+    var rects = [A, B, Cr];
+
+    /** A and B are pinned to the frame. C keeps its place proportionally when the canvas resizes. */
+    function place(w, h) {
+      var f = { id: 'Frame', isFrame: true, x: 12, y: 12, w: Math.floor((w - 24) / 2) * 2, h: Math.floor((h - 24) / 2) * 2 };
+      A.x = f.x + Math.round(f.w * 0.04); A.y = f.y + Math.round(f.h * 0.16);
+      B.x = f.x + Math.round(f.w * 0.6); B.y = A.y + 14;
+      if (!prev) {
+        Cr.x = f.x + Math.round(f.w * 0.7); Cr.y = f.y + Math.round(f.h * 0.6);
+      } else if (prev.w !== f.w || prev.h !== f.h) {
+        Cr.x = Math.round(f.x + (Cr.x - prev.x) / prev.w * f.w);
+        Cr.y = Math.round(f.y + (Cr.y - prev.y) / prev.h * f.h);
+      }
+      prev = f;
+      return f;
+    }
+
+    var st = Kit.stage(fig.querySelector('canvas'), function (ctx, w, h) {
+      if (!ready) return;
+      var c = C();
+      D.grid(ctx, w, h);
+      frame = place(w, h);
+      drawFrame(ctx, frame, c);
+      // The target line: A's top, carried across the row.
+      var ty = Math.round(A.y) + 0.5;
+      D.line(ctx, { x: A.x, y: ty }, { x: B.x + B.w, y: ty }, c.accent4, 1.5, [6, 4]);
+      D.label(ctx, 'A’s top', B.x + B.w, A.y - 7, { align: 'right', size: 11, color: c.accent4 });
+      drawRect(ctx, A, c, {});
+      drawRect(ctx, B, c, {});
+      drawRect(ctx, Cr, c, { subject: true, hot: drag.isHot(2) });
+      if (drag.moving() && res) drawGuides(ctx, res, Cr, { Frame: frame, A: A, B: B, C: Cr }, c);
+      var run = spacingRun(Cr, [A, B], 'x');
+      if (run.length) drawGaps(ctx, run, 'x', c, true);
+      else drawGaps(ctx, neighbourGaps(Cr, [A, B], 'x'), 'x', c, false);
+
+      var gl = Cr.x - (A.x + A.w), gr = B.x - (Cr.x + Cr.w), dy = Cr.y - A.y, t;
+      if (gl < 0 || gr < 0) {
+        t = 'Drag C into the gap between A and B.';
+      } else {
+        var equal = Math.abs(gl - gr) < 0.01, inLine = Math.abs(dy) < 0.01;
+        if (equal && inLine) {
+          t = 'Equal gaps of ' + fmt(gl) + ', and C’s top is in line with A’s. Spot on.';
+          if (window.Site) Site.solve('snapping-1');
+        } else {
+          t = (equal ? 'Gaps equal (' + fmt(gl) + ' = ' + fmt(gr) + ')' : 'Gaps ' + fmt(gl) + ' and ' + fmt(gr) + ': ' + fmt(Math.abs(gl - gr)) + 'px apart') +
+            ' · ' + (inLine ? 'tops in line' : 'C’s top is ' + fmt(Math.abs(dy)) + 'px ' + (dy > 0 ? 'below' : 'above') + ' A’s');
+        }
+      }
+      if (t !== last) { out.textContent = t; last = t; }
+    }, { aspect: 0.42, minHeight: 240, maxHeight: 320 });
+
+    drag = dragRects(st, rects, {
+      initial: 2,
+      filter: function (i) { return i === 2; },
+      onStart: function () {
+        if (!frame) frame = place(st.w, st.h);
+        var targets = [A, B, frame];
+        lists = { x: candidates(targets, 'x'), y: candidates(targets, 'y') }; // sorted once per drag
+        res = null;
+      },
+      onMove: function (i, rx, ry) {
+        rx = Math.round(Math.max(frame.x - Cr.w / 2, Math.min(frame.x + frame.w - Cr.w / 2, rx)));
+        ry = Math.round(Math.max(frame.y - Cr.h / 2, Math.min(frame.y + frame.h - Cr.h / 2, ry)));
+        res = snap({ id: 'C', x: rx, y: ry, w: Cr.w, h: Cr.h }, [A, B], { threshold: THR, frame: frame, lists: lists, spacing: true });
+        Cr.x = res.x;
+        Cr.y = res.y;
+      },
+      onEnd: function () { st.redraw(); }
+    });
+    ready = true;
+    st.redraw();
+  })();
 })();
