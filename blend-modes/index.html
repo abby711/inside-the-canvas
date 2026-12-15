@@ -22,7 +22,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
-    <span class="topbar-meta">Chapter 8 of 8<span class="long"> · Blend modes</span></span>
+    <span class="topbar-meta">Chapter 8 of 14<span class="long"> · Blend modes</span></span>
   </header>
 
   <main class="article">
@@ -118,6 +118,23 @@
 
     <p>Neither is wrong for everything. Linear light is right for anything that models light, like blurs, resizing and soft shadows, which is why compositing and 3D software usually work that way, and Photoshop has an option for it in its colour settings. For black to white, the sRGB mix actually looks more even, because the sRGB curve roughly follows how we perceive lightness. Modern CSS lets gradients pick a colour space too, as in <code>linear-gradient(in oklab, …)</code>. Blend modes in browsers and most design tools still run on the sRGB numbers.</p>
 
+    <h2>Your turn</h2>
+    <p>A sand-coloured base, a sky-blue layer on top, and a target colour someone made from the two. Your browser draws the overlap live with the mode and opacity you pick. Before you start clicking, look at the target: is it lighter or darker than the base?</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="A sand-coloured base square overlapped by a sky-blue square. The overlap is drawn by the browser with the chosen blend mode and opacity, next to a target swatch to match."></canvas></div>
+      <div class="controls">
+        <div class="control"><label for="ch-mode">Mode</label><select class="btn" id="ch-mode"></select></div>
+        <div class="control"><label for="ch-alpha">Opacity</label><input type="range" id="ch-alpha" min="0" max="1" step="0.05" value="1"><output for="ch-alpha"></output></div>
+      </div>
+      <p class="figcaption"><span class="readout" id="ch-readout" aria-live="polite"></span></p>
+    </figure>
+    <aside class="challenge" data-challenge="blend-modes-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Find the blend mode and opacity that turn the overlap into the target colour.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
     <h2>What to take away</h2>
     <ul>
       <li>Painting a translucent layer is a lerp: <code>src × α + dst × (1 − α)</code>, one channel at a time.</li>
@@ -129,6 +146,7 @@
 
     <nav class="chapter-nav" aria-label="Chapters">
       <a class="prev" href="../snapping/"><small>Previous · Chapter 7</small><span>← How smart guides snap</span></a>
+      <a class="next" href="../text/"><small>Next · Chapter 9</small><span>How text gets laid out →</span></a>
     </nav>
   </main>
 
@@ -138,6 +156,7 @@
   </footer>
 
   <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
   <script src="blend-modes.js"></script>
 </body>
 </html>

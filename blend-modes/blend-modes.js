@@ -578,4 +578,77 @@
     pairSel.addEventListener('change', function () { pair = pairSel.value; st.redraw(); });
     st.redraw();
   })();
+
+  /* ---------------- Challenge: match the swatch ---------------- */
+  (function () {
+    var fig = document.getElementById('fig-challenge');
+    if (!fig) return;
+    var out = document.getElementById('ch-readout');
+    var sel = document.getElementById('ch-mode');
+    var BASE = [240, 200, 120], BLEND = [70, 140, 220];
+    // Made from BASE and BLEND with one of the twelve modes at a multiple of 5% opacity. No other
+    // mode at any opacity gets within 10 levels of it, so there's exactly one answer.
+    var TARGET = [118, 137, 108], TOL = 2;
+    var mode = 'normal', alpha = 1;
+    fillModeSelect(sel, mode);
+
+    /** Base square, blend square overlapping its lower right, and the target swatch beside them. */
+    function layout(w, h) {
+      // S is a multiple of 4 and the origin is whole, so every edge lands on a whole pixel (no seams).
+      var S = Math.floor(Math.min(180, (w - 56) / 2.3, (h - 52) / 1.25) / 4) * 4;
+      var x0 = Math.round((w - (2.3 * S + 24)) / 2), y0 = Math.round((h - 1.25 * S) / 2 + 2);
+      return {
+        S: S, base: { x: x0, y: y0 }, blend: { x: x0 + 0.5 * S, y: y0 + 0.25 * S },
+        overlap: { x: x0 + 0.5 * S, y: y0 + 0.25 * S, w: 0.5 * S, h: 0.75 * S },
+        target: { x: x0 + 1.5 * S + 24, y: y0 + 0.25 * S, w: 0.8 * S, h: 0.75 * S }
+      };
+    }
+
+    var st = Kit.stage(fig.querySelector('canvas'), function (ctx, w, h) {
+      var c = C(), L = layout(w, h), S = L.S, o = L.overlap, t = L.target;
+      ctx.fillStyle = c.surface;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = rgb(BASE);
+      ctx.fillRect(L.base.x, L.base.y, S, S);
+      // The blend layer where it doesn't cover the base: its own colour.
+      ctx.fillStyle = rgb(BLEND);
+      ctx.fillRect(o.x + o.w, L.blend.y, S - o.w, S);
+      ctx.fillRect(o.x, o.y + o.h, o.w, S - o.h);
+      // The overlap: the browser blends the layer onto the base with the chosen mode and opacity.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(o.x, o.y, o.w, o.h);
+      ctx.clip();
+      ctx.globalCompositeOperation = mode === 'normal' ? 'source-over' : mode;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = rgb(BLEND);
+      ctx.fillRect(o.x - 1, o.y - 1, o.w + 2, o.h + 2);
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(o.x, o.y, o.w, o.h);
+      ctx.fillStyle = rgb(TARGET);
+      ctx.fillRect(t.x, t.y, t.w, t.h);
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(t.x, t.y, t.w, t.h);
+      ctx.restore();
+      D.label(ctx, 'Base', L.base.x, L.base.y - 8, { size: 12, color: c.muted });
+      D.label(ctx, 'Blend layer', L.blend.x + S, L.blend.y + S + 18, { align: 'right', size: 12, color: c.muted });
+      D.label(ctx, 'Target', t.x, t.y - 8, { size: 12, color: c.text });
+
+      // The page's own formula decides, so the answer doesn't depend on how this browser rounds.
+      var yours = B8.blendPixel(mode, BASE, BLEND, alpha), d = maxDiff(yours, TARGET);
+      var text = 'Overlap ' + swatch(yours) + triple(yours) + ' · target ' + swatch(TARGET) + triple(TARGET) + ' · ';
+      if (d <= TOL) {
+        out.innerHTML = text + '<span class="c3">a match!</span>';
+        if (window.Site) Site.solve('blend-modes-1');
+      } else {
+        out.innerHTML = text + 'off by ' + d + ' (out of 255)';
+      }
+    }, { aspect: 0.42, minHeight: 220, maxHeight: 320 });
+
+    sel.addEventListener('change', function () { mode = sel.value; st.redraw(); });
+    Kit.ui.slider(document.getElementById('ch-alpha'), function (v) { alpha = v; st.redraw(); }, function (v) { return Math.round(v * 100) + '%'; });
+  })();
 })();
