@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How Text Layout Works: Metrics, Kerning, Line Breaks | Inside the Canvas</title>
+  <meta name="description" content="Drag, resize and type to see how design tools lay out text: font metrics and line height, advances and kerning, optimal line breaking, justification and text on a path.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/text/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How text gets laid out">
+  <meta property="og:description" content="An interactive explainer of text layout: font metrics, kerning, line breaking, justification, text boxes and type on a path.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/text/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+  <style>
+    /* Chapter-local: the text box's editable text, disabled toggles, and segmented controls that wrap on phones. */
+    .text-field { flex: 1 1 260px; align-items: flex-start; }
+    .text-field textarea {
+      flex: 1;
+      min-width: 0;
+      min-height: 56px;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+      font: 400 15px/1.4 var(--font);
+      resize: vertical;
+    }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    @media (max-width: 460px) {
+      .segmented.four { display: grid; grid-template-columns: 1fr 1fr; border-radius: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 9 of 14<span class="long"> · Text</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 9 · Text</p>
+    <h1>How text gets laid out</h1>
+    <p class="lede">A text layer looks like the simplest thing on the canvas, but it hides a small typesetting engine. It reads the font’s measurements, turns letters into positioned glyphs, and decides where every line breaks and how wide every space is. Drag, type and resize below to watch each step.</p>
+
+    <h2>The invisible boxes around a line</h2>
+    <p>Every glyph in a font is drawn on an imaginary square called the <strong>em square</strong>. The font file stores its outlines in its own units, usually 1000 or 2048 to the em, and the font size simply says how tall that square is on screen: at 72px, one em is 72px. The letters don’t fill it. Capitals stop at the <strong>cap height</strong>, lowercase letters like x stop at the <strong>x-height</strong>, and everything sits on the <strong>baseline</strong>. Ascenders (d, h) and descenders (p, g) reach up and down from there.</p>
+    <p>The font also says how much room to reserve above and below the baseline for any line set in it: its <strong>ascent</strong> and <strong>descent</strong>. Together they make the content area, which is usually a little taller than the em, because accents and descenders need somewhere to go. Every one of these numbers comes from the font, which is why two fonts at the same size can look very different sizes. Switch fonts below and compare the x-heights.</p>
+
+    <figure class="figure" id="fig-metrics">
+      <div class="canvas-wrap"><canvas aria-label="Two lines of text with labelled guides: the em square, ascent and descent, ascender, cap height, x-height, baseline and descender, and the line boxes with their half-leading hatched."></canvas></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="metrics-font" aria-label="Font"><button data-value="sans" class="on">Sans</button><button data-value="serif">Slab serif</button><button data-value="mono">Mono</button></span></div>
+        <div class="control"><label for="metrics-size">Size</label><input type="range" id="metrics-size" min="24" max="120" step="1" value="72"><output for="metrics-size"></output></div>
+        <div class="control"><label for="metrics-lh">Line height</label><input type="range" id="metrics-lh" min="0.8" max="2" step="0.05" value="1.2"><output for="metrics-lh"></output></div>
+      </div>
+      <p class="figcaption"><span class="readout" id="metrics-out"></span><br><span class="c1">Blue</span> lines come from the glyphs themselves, <span class="c4">purple</span> ones from the font’s ascent, descent and em square, and the <span class="c3">green</span> bands are line boxes.</p>
+    </figure>
+
+    <p><strong>Line height</strong> is the distance from one baseline to the next. Whatever it adds beyond the content area is called <strong>leading</strong>, after the strips of lead that typesetters slid between lines of metal type. CSS splits it in two: half the leading goes above the content area and half below (the hatched bands), and most design tools now do the same, so a text box in a mockup comes out as tall as the browser’s. Push the line height below the content area and the leading goes negative: the content areas start to overlap.</p>
+    <p>Notice that even with no leading at all, there’s a gap between the top of the box and the top of the capitals. The ascent leaves room for accents and tall letters, so text never sits flush with its box. That’s why text centred mathematically in a button can still look off, and why CSS added <code>text-box-trim</code>, which can trim a box down to the cap height and the baseline.</p>
+
+    <h2>From letters to glyphs</h2>
+    <p>Next, the characters have to become shapes. A font maps each character to a <strong>glyph</strong>, and every glyph has an <strong>advance width</strong>: how far the pen moves along the baseline after drawing it. Laying out a line is mostly adding up advances. The ink doesn’t have to stay inside its advance, though: a T’s arm or a y’s tail can hang over its neighbours (the dotted boxes below show the ink).</p>
+    <p>Adding advances blindly leaves some pairs looking wrong. An A next to a V leaves a wedge of white, because their diagonals lean away from each other. So fonts carry <strong>kerning</strong>: adjustments for specific pairs like AV, To, Wa and Ty, stored in the font’s GPOS table (or the older kern table), often by class so that À and Á share A’s values. Switch kerning off and watch the boxes slide apart.</p>
+
+    <figure class="figure" id="fig-kern">
+      <div class="canvas-wrap"><canvas aria-label="A word drawn glyph by glyph, with each glyph's advance box, its ink bounds and pen position on the baseline. Kerning values appear under each kerned pair."></canvas></div>
+      <div class="controls">
+        <div class="control"><span class="segmented four" id="kern-word" aria-label="Word"><button data-value="AVATAR" class="on">AVATAR</button><button data-value="Today">Today</button><button data-value="Wave">Wave</button><button data-value="Type">Type</button></span></div>
+        <button class="btn" id="kern-on" aria-pressed="true">Kerning</button>
+        <button class="btn" id="kern-boxes" aria-pressed="true">Advance boxes</button>
+        <div class="control"><label for="kern-track">Tracking</label><input type="range" id="kern-track" min="-10" max="40" step="1" value="0"><output for="kern-track"></output></div>
+      </div>
+      <p class="figcaption"><span class="readout" id="kern-out"></span><br>Each box is one glyph’s advance, starting at its pen position (the dot). Kerning values are in pixels at this size; <span style="color: var(--danger); font-weight: 700">red</span> means the pair is pulled together, and the hatched slivers are where it overlaps its neighbour’s box.</p>
+    </figure>
+
+    <p><strong>Tracking</strong> (letter spacing in most tools) is a different knob. It adds the same amount after every letter, whatever its neighbours. Kerning fixes particular pairs; tracking changes the texture of a whole line, which is why all-caps labels often get a little extra.</p>
+    <p>In a real renderer, all of this happens in a <strong>shaping engine</strong>. HarfBuzz, the open-source shaper inside Chrome, Firefox and Android (Core Text does the same job on Apple’s platforms), takes a run of text in one font and returns glyph IDs, each with an advance and an offset. Along the way it applies the font’s substitution rules, such as turning f and i into an ﬁ ligature or picking small caps, and its positioning rules, such as kerning and placing accents on letters. For scripts like Arabic or Devanagari, shaping isn’t optional: letters change shape depending on their neighbours, and some are reordered. Everything after this point works with positioned glyphs, not characters.</p>
+
+    <h2>Where should the line break?</h2>
+    <p>With every width known, the paragraph has to be cut into lines. The obvious way, and the one browsers and most design tools use by default, is <strong>greedy</strong> (first fit): keep adding words to the line until the next one doesn’t fit, then start a new line. It’s fast, and it has a property editors love: typing at the end of a paragraph never moves the lines above.</p>
+    <p>But greedy never looks back. A long word that doesn’t fit gets pushed down whole, leaving a hole at the end of the line before, when moving one short word down a line or two earlier would have evened things out. To compare layouts you need a score. A simple one: on every line except the last, square the leftover space, then add them up. Squaring makes one big gap cost more than several small ones, which matches how a ragged edge looks.</p>
+    <p>Finding the layout with the lowest score sounds like trying every combination, but <strong>dynamic programming</strong> makes it quick. Work through the possible break points in order. The cheapest way to end a line at break j is the cheapest way to reach some earlier break i, plus the cost of the one line between them:</p>
+    <code class="formula">best[j] = min over i &lt; j of  best[i] + (W − width(i…j))²
+          (only lines that fit; the last line costs 0)</code>
+    <p>Each break only looks back as far as one line can reach, so the work grows roughly in line with the length of the paragraph. This is a simplified form of the algorithm Donald Knuth and Michael Plass published in 1981 for TeX, which also lets spaces stretch and shrink and charges extra for hyphens and for loose lines next to tight ones.</p>
+
+    <figure class="figure" id="fig-break">
+      <div class="canvas-wrap"><canvas aria-label="The same paragraph broken into lines twice at the same column width: greedily, and with the minimum-raggedness dynamic program. Red bars show each line's leftover space. Drag either column's edge to change the width."></canvas><span class="hint">Drag the column edge</span></div>
+      <p class="figcaption"><span class="readout" id="break-out"></span><br>The <span style="color: var(--danger); font-weight: 700">red</span> bars are each line’s leftover space, darker when it’s bigger. Raggedness is the sum of their squares in px², last line excluded.</p>
+    </figure>
+
+    <p>The figure opens at a width where the two disagree. Drag the edge around and you’ll find they usually agree, but every so often greedy leaves a hole and the optimal layout moves a word down earlier to fill it. So why doesn’t everything work this way? Partly cost, but mostly stability: with an optimal breaker, typing at the end of a paragraph can reflow the lines above, which feels jumpy while you edit. CSS now lets you opt in with <code>text-wrap: pretty</code>, which asks the browser to spend more effort on better breaks (how much of the paragraph each browser reconsiders varies), and <code>text-wrap: balance</code>, which evens out the lines of short headings.</p>
+
+    <h2>Alignment and justification</h2>
+    <p>Once the lines are chosen, alignment decides where each line’s leftover space goes. <strong>Left</strong>, <strong>center</strong> and <strong>right</strong> are just offsets: none of the leftover before the line, half of it, or all of it. <strong>Justify</strong> shares the leftover out between the spaces on the line, so both edges come out straight. The last line of a paragraph stays left-aligned, because stretching it across the column would look absurd.</p>
+
+    <figure class="figure" id="fig-align">
+      <div class="canvas-wrap"><canvas aria-label="A paragraph in a resizable column. Spaces are tinted green, or red when they have stretched to at least twice their normal width; red bridges join wide gaps on neighbouring lines."></canvas><span class="hint">Drag the column edge</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented four" id="align-mode" aria-label="Alignment"><button data-value="left">Left</button><button data-value="center">Center</button><button data-value="right">Right</button><button data-value="justify" class="on">Justify</button></span></div>
+        <button class="btn" id="align-hyph" aria-pressed="false">Hyphenate</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="align-out"></span></p>
+    </figure>
+
+    <p>Justification works well in wide columns, where each line has plenty of spaces to share the slack. Narrow the column and a long word can leave a line with only two or three gaps, and they balloon. When wide gaps line up on neighbouring lines, they form <strong>rivers</strong> of white running down the paragraph.</p>
+    <p>The fix is <strong>hyphenation</strong>: let long words split between syllables, so the line before can be filled properly. Switch it on above. Hyphenators don’t store every word. Most use Frank Liang’s pattern method from TeX (1983), which learns from a hyphenated word list which letter patterns allow or forbid a break, with one set of patterns per language. In CSS, it’s <code>hyphens: auto</code> plus a <code>lang</code> attribute.</p>
+
+    <h2>Auto width, auto height or fixed</h2>
+    <p>A text layer also needs to know how big its box is, and that’s a choice the designer makes. Most design tools offer three modes (Figma calls them auto width, auto height and fixed size):</p>
+    <ul>
+      <li><strong>Auto width</strong>: the box grows sideways to fit the text and never wraps. New lines only come from pressing Return. Good for labels and buttons.</li>
+      <li><strong>Auto height</strong>: you set the width, the text wraps, and the height follows. Good for paragraphs.</li>
+      <li><strong>Fixed size</strong>: you set both. Text that doesn’t fit spills out of the bottom, unless the layer truncates it with an ellipsis.</li>
+    </ul>
+
+    <figure class="figure" id="fig-box">
+      <div class="canvas-wrap"><canvas aria-label="A text layer with a selection box. In auto width it grows with the text; in auto height it wraps at a fixed width; in fixed size, extra lines overflow or are truncated. Drag the right or bottom handle to resize it."></canvas><span class="hint">Type below · drag the handles</span></div>
+      <div class="controls">
+        <div class="control text-field"><label for="box-text">Text</label><textarea id="box-text" rows="2" spellcheck="false">Type here and watch the box</textarea></div>
+        <div class="control"><span class="segmented" id="box-mode" aria-label="Resizing"><button data-value="auto-width" class="on">Auto width</button><button data-value="auto-height">Auto height</button><button data-value="fixed">Fixed</button></span></div>
+        <button class="btn" id="box-trunc" aria-pressed="false" disabled>Truncate</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="box-out"></span></p>
+    </figure>
+
+    <p>Drag the right handle while the box is in auto width and it switches to auto height; drag the bottom handle and it becomes fixed. Figma, for one, switches modes the same way, because a box can’t follow the text and your mouse at the same time. Here, as in most design tools, a word too long for the box is split between letters rather than poking out of the side.</p>
+    <p>These modes are the hug and fixed sizes from <a href="../auto-layout/">auto-layout</a>. An auto-width text layer hugs its text in both directions. Ask it to fill its container’s width and it becomes auto height: the layout engine hands it a width and asks how tall it would like to be, which is the extra question the measure pass has to ask about text.</p>
+
+    <h2>Text on a path</h2>
+    <p>Text can also follow a curve. The recipe is simple: walk along the path, and for each glyph, find the point halfway through its advance, put the glyph there and turn it to face the curve’s direction. SVG’s <code>textPath</code> works this way, and glyphs that run off the end of the path aren’t drawn at all.</p>
+    <p>The catch is “walk along the path”. A Bézier curve from <a href="../curves/">chapter 1</a> is driven by a parameter t from 0 to 1, but equal steps in t aren’t equal steps in distance: the point speeds up where the control points are far apart and slows down where they bunch together. Treat t as if it were distance and the letters come out unevenly spaced. Placing them properly needs <strong>arc-length parameterisation</strong>: measure the curve’s length at many values of t, keep the running totals in a table, and look up the t for any distance. There’s no tidy formula for the length of a cubic, so a lookup table is the usual answer.</p>
+
+    <figure class="figure" id="fig-path">
+      <div class="canvas-wrap"><canvas aria-label="A draggable cubic Bézier curve with a sentence set along it. Purple dots mark equal steps in t and green ticks mark equal distances along the curve."></canvas><span class="hint">Drag the points</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="path-mode" aria-label="Spacing"><button data-value="naive" class="on">Equal t steps</button><button data-value="arc">Arc length</button></span></div>
+        <div class="control"><label for="path-offset">Start offset</label><input type="range" id="path-offset" min="0" max="60" step="1" value="2"><output for="path-offset"></output></div>
+      </div>
+      <p class="figcaption"><span class="readout" id="path-out"></span><br><span class="c4">Purple dots</span> sit at t = 0, 0.1, 0.2 … 1. <span class="c3">Green ticks</span> split the curve into ten equal lengths. Where they drift apart, t is a bad stand-in for distance.</p>
+    </figure>
+
+    <h2>Challenge: break it better</h2>
+    <p>Now you be the dynamic program. The paragraph below starts with greedy line breaks. Drag the handle at the end of a line left to push its last word down, or right to pull the next word up (or focus the canvas and use the arrow keys), until your raggedness matches the best possible score. Lines wider than the column don’t count.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="A paragraph with greedy line breaks and a raggedness meter. Each line except the last has a handle at its end; drag it to move the line break one word at a time."></canvas><span class="hint">Drag the line ends</span></div>
+      <div class="controls">
+        <button class="btn" id="ch-reset">Reset</button>
+        <span class="readout" id="ch-out" aria-live="polite"></span>
+      </div>
+    </figure>
+    <aside class="challenge" data-challenge="text-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Move the line breaks by hand until your raggedness matches the optimal score.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>The font size sets the em square. Ascent, descent, cap height and x-height all come from the font, which is why fonts at the same size can look different sizes.</li>
+      <li>Line height runs from baseline to baseline, and the leading it adds is split in half above and below each line.</li>
+      <li>Shaping turns characters into positioned glyphs: advances, kerning pairs, ligatures and, for complex scripts, contextual forms.</li>
+      <li>Greedy line breaking is fast and stable. A dynamic program can find the least ragged layout by weighing the whole paragraph at once.</li>
+      <li>Justification spreads each line’s leftover between its spaces, and hyphenation keeps those spaces from turning into rivers.</li>
+      <li>Text boxes size themselves like auto-layout children, and text on a path needs distance along the curve, not t.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../blend-modes/"><small>Previous · Chapter 8</small><span>← How layers blend</span></a>
+      <a class="next" href="../transforms/"><small>Next · Chapter 10</small><span>How rotate, scale and groups really work →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
+  <script src="text.js"></script>
+</body>
+</html>
