@@ -22,7 +22,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
-    <span class="topbar-meta">Chapter 1 of 8<span class="long"> · Curves</span></span>
+    <span class="topbar-meta">Chapter 1 of 14<span class="long"> · Curves</span></span>
   </header>
 
   <main class="article">
@@ -109,6 +109,22 @@
       <p class="figcaption">Each dot is where the curve gets cut. Tight bends get more cuts and flat stretches get fewer. Once the lines are there, the next job is turning them into pixels, which is <a href="../pixels/">chapter 5</a>.</p>
     </figure>
 
+    <h2>Your turn</h2>
+    <p>Time to steer a curve yourself. The anchors are pinned, so all you have are the two handles, just like reshaping a path without moving its points. Remember that the curve sets off towards P₁ and arrives from the direction of P₂.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="A cubic curve with two pinned anchors and two draggable handles, and two target rings that the curve has to pass through"></canvas><span class="hint">Drag the handles</span></div>
+      <div class="controls">
+        <button class="btn" id="ch-reset">Reset</button>
+        <span class="readout" id="ch-readout" aria-live="polite"></span>
+      </div>
+    </figure>
+    <aside class="challenge" data-challenge="curves-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Drag P₁ and P₂ until the curve threads through both rings.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
     <h2>What to take away</h2>
     <ul>
       <li>A Bézier curve is nothing more than lerps of lerps.</li>
@@ -129,6 +145,7 @@
   </footer>
 
   <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
   <script src="curves.js"></script>
 </body>
 </html>

@@ -286,4 +286,91 @@
       return px >= 1 ? px.toFixed(1) + 'px' : px.toFixed(2) + 'px';
     });
   })();
+
+  /* ---------------- Challenge: thread the rings ---------------- */
+  (function () {
+    var fig = document.getElementById('fig-challenge');
+    if (!fig) return;
+    var out = document.getElementById('ch-readout');
+    var RING = 11, HIT = 8;   // ring radius, and how close the curve's centre line has to pass (px)
+    var START = [[0.07, 0.5], [0.28, 0.1], [0.72, 0.1], [0.93, 0.5]];
+    // The rings sit on this hidden S-curve at t = 0.21 and t = 0.79, so a solution with both handles
+    // inside the canvas always exists. Béziers are affine-invariant, so it survives any resize.
+    var GOAL = [[0.07, 0.5], [0.62, 0.96], [0.38, 0.04], [0.93, 0.5]];
+    var RING_T = [0.21, 0.79];
+    var pts, drag;
+
+    function rings(w, h) {
+      var g = GOAL.map(function (p) { return { x: p[0] * w, y: p[1] * h }; });
+      return RING_T.map(function (t) { return M.bezier(g, t); });
+    }
+
+    /** Closest point to p on a polyline: {d, at}. */
+    function closest(line, p) {
+      var best = { d: Infinity, at: line[0] };
+      for (var i = 0; i < line.length - 1; i++) {
+        var a = line[i], ab = M.sub(line[i + 1], a), l2 = M.dot(ab, ab);
+        var t = l2 ? M.clamp(M.dot(M.sub(p, a), ab) / l2, 0, 1) : 0;
+        var q = { x: a.x + ab.x * t, y: a.y + ab.y * t }, d = M.dist(p, q);
+        if (d < best.d) best = { d: d, at: q };
+      }
+      return best;
+    }
+
+    var st = Kit.stage(fig.querySelector('canvas'), function (ctx, w, h) {
+      if (!drag) return;
+      var c = C();
+      D.grid(ctx, w, h);
+      var curve = M.sample(pts, 240), rs = rings(w, h);
+      var near = rs.map(function (r) { return closest(curve, r); });
+      var ok = near.map(function (n) { return n.d <= HIT; });
+
+      // The rings, with a dotted line from each one to the nearest point of the curve while it misses.
+      rs.forEach(function (r, i) {
+        var col = ok[i] ? c.accent3 : c.accent4;
+        if (!ok[i]) D.line(ctx, r, near[i].at, c.muted, 1.2, [2, 3]);
+        ctx.save();
+        ctx.fillStyle = col;
+        ctx.globalAlpha = ok[i] ? 0.22 : 0.1;
+        ctx.beginPath(); ctx.arc(r.x, r.y, RING, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+        D.label(ctx, String(i + 1), r.x, r.y - RING - 7, { align: 'center', size: 12, color: col, bg: c.surface });
+      });
+
+      D.line(ctx, pts[0], pts[1], c.accent, 1.5);
+      D.line(ctx, pts[3], pts[2], c.accent, 1.5);
+      D.polyline(ctx, curve, c.ink, 3);
+      D.handle(ctx, pts[0], { kind: 'anchor', color: c.muted });
+      D.handle(ctx, pts[3], { kind: 'anchor', color: c.muted });
+      D.handle(ctx, pts[1], { kind: 'handle', hot: drag.isHot(0) });
+      D.handle(ctx, pts[2], { kind: 'handle', hot: drag.isHot(1) });
+      // Point names above and to the right, flipped away from the canvas edges.
+      ['P₀', 'P₁', 'P₂', 'P₃'].forEach(function (name, i) {
+        var p = pts[i], right = p.x < w - 40, up = p.y > 26;
+        D.label(ctx, name, p.x + (right ? 12 : -12), p.y + (up ? -10 : 24), { align: right ? 'left' : 'right', color: c.muted });
+      });
+
+      if (ok[0] && ok[1]) {
+        out.textContent = 'Threaded through both rings.';
+        if (window.Site) Site.solve('curves-1');
+      } else {
+        out.textContent = near.map(function (n, i) {
+          return 'Ring ' + (i + 1) + ': ' + (ok[i] ? 'threaded' : Math.ceil(n.d - HIT) + 'px away');
+        }).join(' · ');
+      }
+    }, { aspect: 0.5, minHeight: 280, maxHeight: 420 });
+
+    pts = scaler(st, START);
+    // Only the handles are draggable (so keyboard users can't move the anchors either).
+    drag = Kit.drag(st, [pts[1], pts[2]]);
+    document.getElementById('ch-reset').addEventListener('click', function () {
+      START.forEach(function (r, i) { pts[i].x = r[0] * st.w; pts[i].y = r[1] * st.h; });
+      st.redraw();
+    });
+    st.redraw();
+  })();
 })();
