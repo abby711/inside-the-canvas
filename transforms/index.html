@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How 2D Transforms Work: Matrices, Pivots and Groups | Inside the Canvas</title>
+  <meta name="description" content="Drag the handles and watch the 2D affine matrix behind every layer: rotation and scale, why order matters, pivots, nested groups, scale vs resize and decomposition.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/transforms/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How rotate, scale and groups really work">
+  <meta property="og:description" content="An interactive explainer of 2D affine transforms: the six numbers behind every layer, pivots, groups, hit-testing and decomposition.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/transforms/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+  <style>
+    /* Chapter-local: live matrices under the figures, and two properties panels side by side. */
+    .figure .formula { margin: 0; border-radius: 0; border-top: 1px solid var(--border); font-size: 14px; }
+    .formula .mx-label { color: var(--muted); font-weight: 400; }
+    .formula .c1, .formula .c3, .formula .c4 { font-weight: 600; }
+    .props-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); }
+    .props { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; transition: border-color 150ms; }
+    .props.on { border-color: var(--accent2); box-shadow: inset 0 0 0 1px var(--accent2); }
+    .props-title { margin: 0 0 6px; font-weight: 700; }
+    .props dl { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 3px 10px; margin: 0; }
+    .props dt { color: var(--muted); font-weight: 600; }
+    .props dd { margin: 0; font-family: var(--mono); font-size: 12.5px; }
+    .props-check { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+    @media (max-width: 560px) { .props-wrap { grid-template-columns: 1fr; } }
+    @media (prefers-reduced-motion: reduce) { .props { transition: none; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 10 of 14<span class="long"> · Transforms</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 10 · Transforms</p>
+    <h1>How rotate, scale and groups really work</h1>
+    <p class="lede">Moving, rotating and resizing feel like three different tools. Underneath, every layer carries the same six numbers, and every one of those gestures just edits them. Drag the handles and watch the numbers change.</p>
+
+    <h2>Six numbers per layer</h2>
+    <p>A shape’s points are stored in its own <strong>local</strong> coordinates, as if it sat at the origin, upright and unscaled. To draw it, the tool sends every point through a <strong>2D affine transform</strong>, usually written as a matrix:</p>
+    <code class="formula">[ a  c  e ]      x′ = a·x + c·y + e
+[ b  d  f ]      y′ = b·x + d·y + f</code>
+    <p>That’s all there is: six numbers. Canvas’s <code>setTransform(a, b, c, d, e, f)</code> and the <code>matrix(a, b, c, d, e, f)</code> of CSS and SVG all take the same six in the same order, and Figma’s <code>relativeTransform</code> stores them as the two rows above. The easiest way to read them is a column at a time:</p>
+    <ul>
+      <li><span class="c1">(a, b)</span> is where the local x axis’s unit arrow lands. Rotate and it swings round; scale x and it stretches.</li>
+      <li><span class="c3">(c, d)</span> is the same for the local y axis.</li>
+      <li><span class="c4">(e, f)</span> is where the local origin lands: the translation.</li>
+    </ul>
+
+    <figure class="figure" id="fig-matrix">
+      <div class="canvas-wrap"><canvas aria-label="A card with an F on it and three handles: the purple centre moves it, the round knob rotates it and the corner scales it. Arrows show where the local x and y axes land."></canvas><span class="hint">Drag the centre, knob or corner</span></div>
+      <code class="formula" id="mx-out" aria-label="The card's matrix"></code>
+      <div class="controls">
+        <button class="btn" id="mx-reset">Reset</button>
+      </div>
+      <p class="figcaption" id="mx-how"></p>
+    </figure>
+
+    <p>Rotate without scaling and the two columns stay at right angles, each of length 1: a = d = cos θ, b = sin θ and c = −sin θ. Scale, and each column is multiplied by its own factor. The <strong>determinant</strong>, ad − bc, says how much areas grow, and when it goes negative the shape has been mirrored. Drag the corner handle across the middle of the card to flip it.</p>
+    <p>One wrinkle: this page measures angles clockwise, because y points down on screen, and that’s also what CSS and canvas do. Some tools’ panels count counterclockwise instead (Figma’s rotation field does), which only flips the sign.</p>
+
+    <h2>Order matters</h2>
+    <p>Every edit is another matrix, and doing one transform after another means multiplying their matrices. But <strong>matrix multiplication isn’t commutative</strong>: rotating and then moving is not the same as moving and then rotating. The reason is that a rotation always turns around the origin (0, 0) of the space it happens in.</p>
+    <p>Rotate first, and the card spins in place around its own centre (sitting on the origin), then slides. Move first, and by the time the rotation happens the card is far from the origin, so it swings round in a big arc, like a weight on a string.</p>
+
+    <figure class="figure" id="fig-order">
+      <div class="canvas-wrap"><canvas aria-label="A card transformed by a rotation and a move, in either order. Dashed outlines show where it starts and where it is after the first step; the guides show a spin in place or a swing around the origin."></canvas><span class="hint">Drag the blue dot</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="order-mode" aria-label="Order"><button data-value="rt" class="on">Rotate, then move</button><button data-value="tr">Move, then rotate</button></span></div>
+        <div class="control"><label for="order-angle">Angle</label><input type="range" id="order-angle" min="-180" max="180" step="1" value="40"><output for="order-angle"></output></div>
+        <div class="control"><label for="order-u">Progress</label><input type="range" id="order-u" min="0" max="2" step="0.01" value="2"><output for="order-u"></output></div>
+        <button class="btn" id="order-play">Play</button>
+      </div>
+      <code class="formula" id="order-out" aria-label="The two step matrices and their product"></code>
+      <p class="figcaption" id="order-code"></p>
+    </figure>
+
+    <p>Written as matrices, “rotate, then move” is M = T · R. The step that happens first sits on the right, next to the point it acts on: M·p = T·(R·p). Code reads the other way round. In canvas, <code>ctx.translate()</code> followed by <code>ctx.rotate()</code> builds T · R, so the last call you write is the first to touch the points.</p>
+
+    <h2>Rotating around a pivot</h2>
+    <p>If a rotation always turns around the origin, how does a tool rotate a layer around its centre, or around a pivot you dragged somewhere else? It moves the pivot to the origin, rotates, and moves it back:</p>
+    <code class="formula">rotateAround(θ, p) = translate(p) · rotate(θ) · translate(−p)</code>
+
+    <figure class="figure" id="fig-pivot">
+      <div class="canvas-wrap"><canvas aria-label="A card rotated around a draggable pivot point, shown as three steps: move the pivot to the origin, rotate, move it back. Dashed outlines show each finished step."></canvas><span class="hint">Drag the pivot</span></div>
+      <div class="controls">
+        <div class="control"><label for="pivot-angle">Angle</label><input type="range" id="pivot-angle" min="-180" max="180" step="1" value="35"><output for="pivot-angle"></output></div>
+        <div class="control"><label for="pivot-u">Steps</label><input type="range" id="pivot-u" min="0" max="3" step="0.01" value="3"><output for="pivot-u"></output></div>
+        <button class="btn" id="pivot-play">Play</button>
+      </div>
+      <code class="formula" id="pivot-out" aria-label="The composed rotation matrix"></code>
+      <p class="figcaption" id="pivot-note"></p>
+    </figure>
+
+    <p>Multiply it out and the rotation part is unchanged, while the translation picks up a correction that depends on the pivot. That correction is why rotating a layer in a design tool changes its X and Y. Tools that use the layer’s top-left corner as its origin (Figma does) report that corner as X and Y, and rotating around the centre moves it.</p>
+
+    <h2>Groups: transforms all the way down</h2>
+    <p>A group or frame has its own matrix, and its children’s matrices are relative to it. To draw a child, the renderer multiplies down the tree: <strong>world = parent · child</strong>. Move or rotate the group and you change one matrix, yet every child follows, because every child’s world matrix includes it.</p>
+    <p>Going the other way matters just as much. When you click, the tool knows where the pointer is on the canvas, but each shape is defined in its own local space. Rather than transforming the shape, it <strong>inverts</strong> the matrices and brings the pointer into the shape’s space, where the test is trivial: is x between 0 and the width, and y between 0 and the height? That’s the heart of hit-testing, the subject of <a href="../selection/">chapter 11</a>. Move the pointer over the group and follow it through each space.</p>
+
+    <figure class="figure" id="fig-group">
+      <div class="canvas-wrap"><canvas aria-label="A rotated group containing a rotated card and a dot. Drag the group's centre or knob to move or rotate everything; drag a child's dot to move it inside the group. The shape under the pointer is highlighted using inverse matrices."></canvas><span class="hint">Drag the handles · point at a shape</span></div>
+      <code class="formula" id="group-out" aria-label="The group's matrix, the card's local matrix and their product"></code>
+      <p class="figcaption" id="group-probe"></p>
+    </figure>
+
+    <p>Inverting an affine matrix is cheap: swap a and d, negate b and c, divide everything by the determinant, and undo the translation. It only fails when the determinant is zero, which means the shape has been squashed flat and there’s nothing left to click.</p>
+    <code class="formula">inverse = 1 / (ad − bc) · [  d   −c   c·f − d·e ]
+                          [ −b    a   b·e − a·f ]</code>
+    <p>Dragging a child uses the same trick. The pointer moves in canvas space, but the child’s position is stored in the group’s space, so every drag converts the pointer through the group’s inverse first. That’s why a child dragged inside a rotated group stays exactly under your finger.</p>
+
+    <h2>Scale vs resize</h2>
+    <p>Drag a corner in a design tool and the shape gets bigger, but usually its matrix doesn’t change at all. Tools tend to <strong>resize</strong>: the matrix keeps only position and rotation, and the geometry itself is rewritten, a rectangle’s width and height or a path’s points. The alternative, <strong>scaling</strong> through the matrix, stretches everything drawn in the shape’s local space, including things you didn’t mean to stretch.</p>
+
+    <figure class="figure" id="fig-resize">
+      <div class="canvas-wrap"><canvas aria-label="The same rounded button stretched two ways. On the scale side its stroke, corners and label are distorted; on the resize side they stay as set. Drag either corner handle."></canvas><span class="hint">Drag a corner</span></div>
+      <div class="controls">
+        <div class="control"><label for="resize-stroke">Stroke</label><input type="range" id="resize-stroke" min="1" max="16" step="1" value="8"><output for="resize-stroke"></output></div>
+        <div class="control"><label for="resize-radius">Radius</label><input type="range" id="resize-radius" min="0" max="30" step="1" value="16"><output for="resize-radius"></output></div>
+      </div>
+      <p class="figcaption"><span class="readout" id="resize-out"></span></p>
+    </figure>
+
+    <p>With scale, a stroke stretched twice as wide becomes twice as thick on the sides, round corners turn into ellipses, and the label gets squashed. With resize, the stroke, radius and text stay as you set them, and W and H in the properties panel are real numbers you can type. That’s why resizing is the default. When you do want everything to grow together, tools offer it as a separate option, such as Figma’s Scale tool or Illustrator’s “Scale Strokes &amp; Effects” setting.</p>
+
+    <h2>Back to the properties panel</h2>
+    <p>Properties panels don’t show matrices. They show X, Y, W, H and rotation, so the tool has to <strong>decompose</strong> the matrix back into those numbers. The linear part of the matrix holds four numbers (a, b, c, d), but W, H and rotation are only three. The fourth is <strong>skew</strong>.</p>
+    <p>You rarely ask for skew, but it sneaks in. Rotate a rectangle inside a group, then stretch the group sideways: the rectangle’s matrix becomes scale · rotate, and its corners are no longer right angles. No combination of W, H and rotation can describe that parallelogram.</p>
+
+    <figure class="figure" id="fig-decompose">
+      <div class="canvas-wrap"><canvas aria-label="A rotated rectangle inside a group that is stretched by a draggable corner, so it becomes a parallelogram. The selected convention's rotation, width, height and skew are drawn on it."></canvas><span class="hint">Drag the group’s corner</span></div>
+      <div class="controls">
+        <div class="control"><label for="dec-rot">Child rotation</label><input type="range" id="dec-rot" min="0" max="90" step="1" value="30"><output for="dec-rot"></output></div>
+        <div class="control"><span class="segmented" id="dec-edge" aria-label="Measure rotation along"><button data-value="x" class="on">Top edge</button><button data-value="y">Left edge</button></span></div>
+        <button class="btn" id="dec-flat" aria-pressed="false">Drop the skew</button>
+      </div>
+      <div class="props-wrap">
+        <div class="props" id="dec-x"><p class="props-title">Rotation along the top edge</p><div class="props-body"></div></div>
+        <div class="props" id="dec-y"><p class="props-title">Rotation along the left edge</p><div class="props-body"></div></div>
+      </div>
+      <code class="formula" id="dec-out" aria-label="The child's matrix"></code>
+    </figure>
+
+    <p>Even with a skew field, the answer isn’t unique. Measure the rotation along the top edge and the skew ends up in the left edge; measure it along the left edge and the skew moves to the top. Both panels above rebuild exactly the same matrix, with different numbers. Mirroring is ambiguous too: a horizontal flip gives the same matrix as a vertical flip plus a 180° turn. Each tool picks a convention, which is one reason the same file can show different numbers in different apps. Here is the top-edge recipe:</p>
+    <code class="formula">scaleX   = √(a² + b²)
+rotation = atan2(b, a)
+scaleY   = (a·d − b·c) / scaleX
+skew     = atan((a·c + b·d) / (a·d − b·c))</code>
+    <p>Tools without a skew field have two choices. They can keep the skew hidden in the matrix and show the nearest W, H and rotation (switch on <strong>Drop the skew</strong> to see the shape those three numbers alone describe), or they can bake the skew into the geometry, turning the rectangle into a four-point path. CSS faces the same problem whenever it animates between two transforms that don’t line up function by function: it decomposes both matrices with a fixed recipe and interpolates the pieces.</p>
+
+    <h2>Challenge: hit the target</h2>
+    <p>Time to drive the matrix yourself. Move, rotate and scale the F until it sits exactly on the dashed outline, facing the same way. The target’s corners turn green as yours land on them, and the two matrices below should end up matching.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="A card with an F and move, rotate and scale handles, next to a dashed target outline of a mirrored, rotated and stretched F."></canvas><span class="hint">Drag the centre, knob or corner</span></div>
+      <code class="formula" id="ch-matrices" aria-label="Your matrix and the target matrix"></code>
+      <div class="controls">
+        <button class="btn" id="ch-reset">Reset</button>
+        <span class="readout" id="ch-out" aria-live="polite"></span>
+      </div>
+    </figure>
+    <aside class="challenge" data-challenge="transforms-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Line the F up with the dashed outline: same place, same angle, same size, and facing the same way.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>Every layer stores a 2D affine matrix: six numbers, [a c e; b d f]. The first two columns are where the local axes land, and the last is the translation.</li>
+      <li>Doing one transform after another multiplies matrices, and the order matters, because rotations turn around the origin of their space.</li>
+      <li>Rotating around a pivot is translate(p) · rotate · translate(−p), which is why rotating a layer changes its X and Y.</li>
+      <li>Groups multiply down the tree (world = parent · child), and hit-testing walks back up with inverse matrices.</li>
+      <li>Tools resize geometry instead of scaling the matrix, so strokes, corners and text stay as you set them.</li>
+      <li>Turning a matrix back into X, Y, W, H, rotation and skew is a convention, not a fact, so different tools can show different numbers for the same shape.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../text/"><small>Previous · Chapter 9</small><span>← How text gets laid out</span></a>
+      <a class="next" href="../selection/"><small>Next · Chapter 11</small><span>How a click finds the right shape →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
+  <script src="transforms.js"></script>
+</body>
+</html>
