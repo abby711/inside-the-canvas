@@ -33,7 +33,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
-    <span class="topbar-meta">Chapter 4 of 8<span class="long"> · Booleans</span></span>
+    <span class="topbar-meta">Chapter 4 of 14<span class="long"> · Booleans</span></span>
   </header>
 
   <main class="article">
@@ -146,6 +146,22 @@ u = (Q − P) × r / (r × s)</code>
       <li><strong>Handle overlaps head-on.</strong> Sweep-line algorithms such as Martínez–Rueda detect overlapping edges and give them their own keep rules.</li>
     </ul>
 
+    <h2>Your turn</h2>
+    <p>Two circles, four operations and one dashed silhouette: a crescent moon. Pick an operation and drag the circles until the result fits the moon. When a circle gets close to the right spot it clicks into place, like a smart guide.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="A draggable circle A and a smaller draggable circle B, combined with the chosen boolean operation, next to a dashed crescent-moon silhouette to match"></canvas><span class="hint">Drag the circles</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented four" id="ch-op" aria-label="Operation"><button data-value="union" class="on">Union</button><button data-value="subtract">Subtract</button><button data-value="intersect">Intersect</button><button data-value="exclude">Exclude</button></span></div>
+        <span class="readout" id="ch-readout" aria-live="polite"></span>
+      </div>
+    </figure>
+    <aside class="challenge" data-challenge="booleans-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Make the crescent moon: get the result to match the silhouette by at least 95%.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
     <h2>What to take away</h2>
     <ul>
       <li>Boolean operations are set operations on areas, and “union = A + B − overlap” is a quick sanity check.</li>
@@ -168,6 +184,7 @@ u = (Q − P) × r / (r × s)</code>
   </footer>
 
   <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
   <script src="booleans.js"></script>
 </body>
 </html>

@@ -792,4 +792,115 @@
     Kit.ui.segmented(document.getElementById('degen-op'), function (v) { op = v; st.redraw(); });
     Kit.ui.toggle(document.getElementById('degen-robust'), function (v) { robust = v; st.redraw(); });
   })();
+
+  /* ---------------- Challenge: cut out the moon ---------------- */
+  (function () {
+    var fig = document.getElementById('fig-challenge');
+    if (!fig) return;
+    var out = document.getElementById('ch-readout');
+    var op = 'union', pts, drag;
+    // The moon: a circle of radius R with a bite of radius 0.82R taken out, up and to the right.
+    var BITE = { dx: 0.46, dy: -0.3, r: 0.82 }, MAGNET = 8, GOAL = 0.95;
+
+    function geom(w, h) {
+      var R = Math.round(Math.min(w * 0.17, h * 0.3)), body = pt(w / 2, h / 2);
+      return { R: R, r: BITE.r * R, body: body, bite: pt(body.x + BITE.dx * R, body.y + BITE.dy * R) };
+    }
+
+    function boxOf(poly) {
+      var b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      poly.forEach(function (p) { b.x0 = Math.min(b.x0, p.x); b.y0 = Math.min(b.y0, p.y); b.x1 = Math.max(b.x1, p.x); b.y1 = Math.max(b.y1, p.y); });
+      return b;
+    }
+
+    /** How well the result matches the moon: overlap ÷ combined area (intersection over union), on a sample grid. */
+    function match(g, polys) {
+      var all = { x0: g.body.x - g.R, y0: g.body.y - g.R, x1: g.body.x + g.R, y1: g.body.y + g.R };
+      var boxes = polys.map(boxOf);
+      boxes.forEach(function (b) { all.x0 = Math.min(all.x0, b.x0); all.y0 = Math.min(all.y0, b.y0); all.x1 = Math.max(all.x1, b.x1); all.y1 = Math.max(all.y1, b.y1); });
+      var step = Math.max(2, g.R / 28), both = 0, either = 0;
+      for (var y = all.y0 + step / 2; y < all.y1; y += step) {
+        for (var x = all.x0 + step / 2; x < all.x1; x += step) {
+          var p = pt(x, y), inMoon = M.dist(p, g.body) < g.R && M.dist(p, g.bite) >= g.r, wn = 0;
+          for (var i = 0; i < polys.length; i++) {
+            var b = boxes[i];
+            if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) wn += M.winding(p, polys[i]);
+          }
+          if (inMoon && wn !== 0) both++;
+          if (inMoon || wn !== 0) either++;
+        }
+      }
+      return either ? both / either : 0;
+    }
+
+    var st = Kit.stage(fig.querySelector('canvas'), function (ctx, w, h) {
+      if (!drag) return;
+      var c = C(), g = geom(w, h);
+      D.grid(ctx, w, h);
+
+      // The silhouette: the body's edge outside the bite, then the bite's edge inside the body.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      ctx.moveTo(g.bite.x + g.r, g.bite.y);
+      ctx.arc(g.bite.x, g.bite.y, g.r, 0, Math.PI * 2);
+      ctx.clip('evenodd');
+      ctx.beginPath();
+      ctx.arc(g.body.x, g.body.y, g.R, 0, Math.PI * 2);
+      ctx.fillStyle = c.ink;
+      ctx.globalAlpha = 0.07;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(g.body.x, g.body.y, g.R, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.beginPath();
+      ctx.arc(g.bite.x, g.bite.y, g.r, 0, Math.PI * 2);
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.stroke();
+      ctx.restore();
+
+      var A = circlePoly(pts[0], g.R, 0.35), B = circlePoly(pts[1], g.r, 0.35);
+      var polys = contourPts(boolean(A, B, op));
+      fillPolys(ctx, polys, c.fillB);
+      fillPolys(ctx, polys, c.accent2, 0.3);
+      strokePolys(ctx, polys, c.accent2, 2.5);
+      strokePolys(ctx, [A], c.accent, 1.5, [6, 5]);
+      strokePolys(ctx, [B], c.accent4, 1.5, [6, 5]);
+      D.handle(ctx, pts[0], { kind: 'anchor', color: c.accent, hot: drag.isHot(0), label: 'A', labelColor: c.accent });
+      D.handle(ctx, pts[1], { kind: 'anchor', color: c.accent4, hot: drag.isHot(1), label: 'B', labelColor: c.accent4 });
+
+      var m = match(g, polys), shown = Math.floor(m * 100) + '%';
+      if (m >= GOAL) {
+        out.textContent = 'Match: ' + shown + '. That’s the moon.';
+        if (window.Site) Site.solve('booleans-1');
+      } else {
+        out.textContent = 'Match: ' + shown + ' (95% needed)';
+      }
+    }, { aspect: 0.5, minHeight: 280, maxHeight: 400 });
+
+    pts = scaler(st, [[0.2, 0.6], [0.8, 0.38]]);
+    var free = [false, false];
+    drag = Kit.drag(st, pts, {
+      // A magnet: within a few pixels of where it belongs, a circle clicks exactly into place. An arrow key
+      // can step off that spot, and the magnet stays off until the circle has left its radius, so
+      // keyboard nudges (1px each) don't keep snapping back.
+      onDrag: function (p, i, dx, dy) {
+        var g = geom(st.w, st.h), goal = i === 0 ? g.body : g.bite, d = M.dist(p, goal);
+        if (drag.active < 0 && M.dist({ x: p.x - dx, y: p.y - dy }, goal) < 1e-6) free[i] = true;
+        if (d > MAGNET) free[i] = false;
+        if (!free[i] && d <= MAGNET) { p.x = goal.x; p.y = goal.y; }
+      }
+    });
+    Kit.ui.segmented(document.getElementById('ch-op'), function (v) { op = v; st.redraw(); });
+    st.redraw();
+  })();
 })(typeof window !== 'undefined' ? window : global);
