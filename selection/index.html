@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How Hit-Testing Works: Clicks, Quadtrees and Marquees | Inside the Canvas</title>
+  <meta name="description" content="Hover and click to see how design tools find the shape under your pointer: fill and stroke tests, z-order, groups, bounding boxes, quadtrees and marquee selection.">
+  <link rel="canonical" href="https://abby711.github.io/inside-the-canvas/selection/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Inside the Canvas">
+  <meta property="og:title" content="How a click finds the right shape">
+  <meta property="og:description" content="An interactive explainer of hit-testing: how design tools work out which shape you clicked, from stroke tolerance to quadtrees.">
+  <meta property="og:url" content="https://abby711.github.io/inside-the-canvas/selection/">
+  <meta property="og:image" content="https://abby711.github.io/inside-the-canvas/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Libre+Franklin:ital,wght@0,400;0,600;0,700;0,800;1,400&family=Zilla+Slab:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+  <style>
+    /* Chapter-local: disabled layer buttons, and the three-way marquee control wrapping on phones. */
+    .btn:disabled { opacity: .45; cursor: default; }
+    .btn:disabled:hover { border-color: var(--border); }
+    @media (max-width: 420px) {
+      .segmented.three { flex-wrap: wrap; border-radius: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
+    <span class="topbar-meta">Chapter 11 of 14<span class="long"> · Selection</span></span>
+  </header>
+
+  <main class="article">
+    <p class="kicker">Chapter 11 · Selection</p>
+    <h1>How a click finds the right shape</h1>
+    <p class="lede">You click, and out of thousands of shapes exactly one lights up. Behind that is a small search called hit-testing: which shape, if any, is under the pointer? It runs on every click and every mouse move. Hover over the figures and watch it work.</p>
+
+    <h2>Is the pointer on this shape?</h2>
+    <p>Start with one shape and a yes-or-no question: is the point under the pointer part of it? A shape can be hit in two ways, through its fill or through its stroke, and each needs its own test.</p>
+    <p>The <strong>fill test</strong> is the one renderers use to fill a shape in the first place. Count how many times the outline winds around the point, as in <a href="../fill-rules/">chapter 3</a>. If the winding number isn’t zero, the point is inside.</p>
+    <p>The <strong>stroke test</strong> is about distance. Curves are flattened into short straight segments first (<a href="../curves/">chapter 1</a>), so the question becomes: how far is the point from the nearest segment? It hits the stroke if that’s no more than half the stroke’s width, plus a little extra called the <strong>tolerance</strong>.</p>
+    <code class="formula">fill hit:    winding(point, outline) ≠ 0
+stroke hit:  distance(point, outline) ≤ stroke width ÷ 2 + tolerance</code>
+
+    <figure class="figure" id="fig-hit">
+      <div class="canvas-wrap"><canvas aria-label="Three shapes: an orange blob with a fill and no stroke, a purple circle drawn as a 2-pixel outline with no fill, and a 1-pixel curved line. A crosshair marks the point being tested. Translucent blue bands show where each stroke can be hit, and the blob's hit area is outlined with a dashed line."></canvas><span class="hint">Hover or tap</span></div>
+      <div class="controls">
+        <div class="control"><label for="hit-tol">Tolerance</label><input type="range" id="hit-tol" min="0" max="12" step="0.5" value="4"><output for="hit-tol"></output></div>
+        <div class="control"><label for="hit-zoom">Zoom</label><input type="range" id="hit-zoom" min="25" max="300" step="5" value="100"><output for="hit-zoom"></output></div>
+        <button class="btn" id="hit-areas" aria-pressed="true">Show hit areas</button>
+      </div>
+      <p class="figcaption" id="hit-read" aria-live="polite"></p>
+    </figure>
+
+    <p>Turn the tolerance down to zero and try to land on the 1px line. Without help, your target is the line itself, half a pixel either side of its centre, and it takes a very steady hand to hit. That’s why thin lines need a generous tolerance, and why it’s measured in <em>screen</em> pixels rather than document units. Zoom out to 25% and the line is a quarter of a pixel wide on screen, but the band around it stays just as easy to hit. Tools typically allow a few pixels, often more for touch, where a fingertip covers far more than that (Apple’s guidelines ask for tap targets of at least 44 points).</p>
+    <p>Notice the hollow circle, too. Its middle isn’t part of the shape, so a click there passes straight through to whatever is underneath. Most design tools behave this way: a shape with no fill is selected by its stroke, not its middle. On this page only strokes get a tolerance; some tools also pad tiny filled shapes so they’re easier to catch.</p>
+
+    <h2>Top layer first</h2>
+    <p>Real documents stack shapes on top of each other, so several can be under the pointer at once. The rule is the one you’d expect: whatever is drawn last, at the top of the layers panel, wins. So the hit-tester walks the layers in reverse drawing order, top first, and stops at the first hit. Shapes below it are never even tested.</p>
+    <p><strong>Groups</strong> add a twist. A group has no pixels of its own; it’s hit when one of its children is. But a click on a child usually selects the whole group, because that’s what you most often want to move. Double-click to go inside the group, and from then on clicks select its children until you click outside it. Most design tools work roughly like this, with their own shortcuts on top (in Figma, for example, Cmd- or Ctrl-click reaches straight into nested groups).</p>
+
+    <figure class="figure" id="fig-z">
+      <div class="canvas-wrap"><canvas aria-label="A small design: a green card, an orange photo circle, a purple frame drawn as an outline only, a badge group made of a purple star with a dot, and a thin rule line. A layers panel lists them top first and shows, for the point under the crosshair, whether each layer was skipped by its box, tested and missed, hit, or never reached. Click to select, double-click to enter the badge group."></canvas><span class="hint">Click · double-click the star</span></div>
+      <div class="controls">
+        <button class="btn" id="z-exact" aria-pressed="true">Click through empty areas</button>
+        <button class="btn" id="z-fwd">Bring forward</button>
+        <button class="btn" id="z-back">Send backward</button>
+      </div>
+      <p class="figcaption"><span id="z-read" aria-live="polite"></span><br>Keyboard: arrow keys move the crosshair, Enter clicks, Shift+Enter double-clicks and Esc backs out of a group.</p>
+    </figure>
+
+    <p>The crosshair starts over the photo, inside the frame’s empty middle. The frame is above the photo, so it gets tested first, and its exact test says no: the click goes through to the photo. Switch off <strong>Click through empty areas</strong> and every bounding box counts as solid. Now the hollow frame swallows clicks meant for the photo beneath it, which is how it would feel if a tool only checked boxes. Images are a common exception: when an image is a fill on a rectangle, as in Figma, its transparent pixels still catch clicks.</p>
+    <p>Select the photo and bring it forward a couple of times. As soon as it’s above the frame, it wins the walk wherever the two overlap, including on the frame’s stroke.</p>
+
+    <h2>Cheap checks first</h2>
+    <p>The exact tests aren’t free. The winding number and the distance both look at every segment of the outline, and a flattened icon can have hundreds. Running them for every layer on every mouse move adds up quickly.</p>
+    <p>So hit-testing comes in two phases. The <strong>broad phase</strong> asks a much cheaper question first: is the point inside the shape’s <strong>bounding box</strong>, grown by half the stroke and the tolerance? That’s four comparisons. Only the shapes that pass go on to the <strong>narrow phase</strong>, the exact test. A box can say “maybe” when the real answer is no, but it can never say no when the answer is yes, so nothing is lost.</p>
+    <code class="formula">box test:  x₀ − r ≤ x ≤ x₁ + r  and  y₀ − r ≤ y ≤ y₁ + r
+           (r = stroke width ÷ 2 + tolerance)</code>
+
+    <figure class="figure" id="fig-broad">
+      <div class="canvas-wrap"><canvas aria-label="A grid of grey shapes: stars, triangles, circles, rings, rounded squares and diagonal lines, each with a faint bounding box. Boxes that contain the crosshair are outlined in blue, the shapes that get an exact test are outlined, and the shape that is hit is filled orange."></canvas><span class="hint">Hover or tap</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="broad-mode" aria-label="Phases"><button data-value="on" class="on">Boxes first</button><button data-value="off">Exact tests only</button></span></div>
+        <button class="btn" id="broad-boxes" aria-pressed="true">Show boxes</button>
+      </div>
+      <p class="figcaption" id="broad-read" aria-live="polite"></p>
+    </figure>
+
+    <p>Hover over the empty corner of a star’s box, or beside a diagonal line: its box is mostly empty space. Those boxes say maybe and the exact test says no. That’s the price of a cheap test, and it’s worth paying, because most boxes say no straight away, and each one that does saves dozens of segment checks.</p>
+
+    <h2>A map of the canvas</h2>
+    <p>The broad phase still looks at every box. With a few dozen layers that’s nothing. With tens of thousands, on every mouse move, it starts to show. The fix is to stop asking shapes that are nowhere near the pointer, and that needs a map of where everything is: a <strong>spatial index</strong>.</p>
+    <p>A <strong>quadtree</strong> is one of the simplest. Start with one cell covering the whole canvas. When a cell holds more than a handful of shapes (six here), split it into four quarters and move each shape down into the quarter it overlaps. Keep going, and busy areas end up with small cells while empty areas stay as big ones. To find what’s under the pointer, start at the top cell and step into the quarter that contains the point, then the quarter of that, all the way down. Only the shapes stored along that path get a box check.</p>
+
+    <figure class="figure" id="fig-quad">
+      <div class="canvas-wrap"><canvas aria-label="Hundreds of small grey shapes scattered at random, with the quadtree's dividing lines drawn over them. The cells visited to find the shape under the crosshair are shaded blue, the boxes checked in those cells are outlined, and the shape that is hit is orange."></canvas><span class="hint">Hover or tap</span></div>
+      <div class="controls">
+        <div class="control"><label for="quad-n">Shapes</label><input type="range" id="quad-n" min="50" max="2000" step="50" value="400"><output for="quad-n"></output></div>
+        <button class="btn" id="quad-tree" aria-pressed="true">Show tree</button>
+      </div>
+      <p class="figcaption" id="quad-read" aria-live="polite"></p>
+    </figure>
+
+    <p>Push the count up. The plain list’s work grows in step with the number of shapes, while the quadtree’s grows far more slowly, because each extra level of cells only adds one more step to the walk. The awkward cases are shapes that don’t sit neatly in one quarter. A shape that straddles a dividing line is stored on both sides, so a query has to make sure it doesn’t count it twice. A shape bigger than a quarter stays up in the bigger cell, where every query passing through has to check it. Variants trade these costs differently: <strong>loose quadtrees</strong> make each cell a little bigger than its quarter so fewer shapes straddle, and <strong>R-trees</strong> group nearby boxes into larger boxes that are allowed to overlap. Whichever structure an engine uses, it also has to keep the index up to date as shapes move and resize, which is the other half of the cost.</p>
+
+    <h2>Selecting with a marquee</h2>
+    <p>Drag across empty canvas and you get a <strong>marquee</strong>, a selection rectangle. It’s the same search turned around: instead of “what’s under this point?” it asks “what’s in this rectangle?”. The quadtree answers that too. Visit every cell that overlaps the rectangle and check the boxes stored there.</p>
+    <p>Then there’s a choice, and tools don’t agree on it. <strong>Touching</strong> selects anything the marquee touches, which is what most design tools do. <strong>Inside</strong> selects only shapes that fit entirely within it, which is Inkscape’s default. CAD programs such as AutoCAD let the direction decide: drag to the right to select what’s inside, drag to the left to select anything touched.</p>
+    <p>Touching raises one more question: touching the shape, or its box? Boxes are cheaper, but then the marquee picks up a circle when it only clipped the empty corner of its box. The exact version asks whether any part of the outline lies in the rectangle, or whether the rectangle sits inside a filled shape. Switch <strong>Exact outlines</strong> off to compare.</p>
+
+    <figure class="figure" id="fig-marquee">
+      <div class="canvas-wrap"><canvas aria-label="A grid of grey shapes, rings and lines. Drag to draw a selection rectangle; selected shapes are outlined in blue, and candidates the rectangle rejected get a dashed box. The quadtree cells it visited can be shown."></canvas><span class="hint">Drag to select (finger or mouse)</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented three" id="mq-mode" aria-label="Marquee mode"><button data-value="touch" class="on">Touching</button><button data-value="inside">Inside</button><button data-value="direction">By direction</button></span></div>
+        <button class="btn" id="mq-exact" aria-pressed="true">Exact outlines</button>
+        <button class="btn" id="mq-tree" aria-pressed="false">Show tree</button>
+      </div>
+      <p class="figcaption"><span id="mq-read" aria-live="polite"></span><br>Keyboard: arrow keys grow or shrink the marquee, Esc clears it.</p>
+    </figure>
+
+    <h2>Rotated, scaled and skewed shapes</h2>
+    <p>So far every shape sat straight. Real shapes are rotated, stretched and skewed, and transforming every outline onto the canvas just to test it would be wasteful. There’s a neater way: leave the shape alone and move the pointer instead.</p>
+    <p>A shape’s transform is a matrix <code>M</code> that maps the shape’s own coordinates onto the canvas (<a href="../transforms/">chapter 10</a> covers them). Its <strong>inverse</strong>, <code>M⁻¹</code>, maps the other way. Multiply the pointer by the inverse and you have the pointer in the shape’s own space, where this rectangle is a plain 120 × 80 box centred on the origin again. The fill test becomes two comparisons, at any angle:</p>
+    <code class="formula">local  = M⁻¹ × pointer
+inside = |local.x| ≤ 60  and  |local.y| ≤ 40</code>
+
+    <figure class="figure" id="fig-xform">
+      <div class="canvas-wrap"><canvas aria-label="Left: an orange rectangle on the canvas, rotated, stretched and skewed by sliders, with its own x and y axes drawn as green and purple arrows and a blue band showing where its stroke can be hit. Right: the same rectangle in its own space, upright and unstretched, with the pointer mapped there by the inverse matrix."></canvas><span class="hint">Hover or tap</span></div>
+      <div class="controls">
+        <div class="control"><label for="xf-rot">Rotate</label><input type="range" id="xf-rot" min="-180" max="180" step="1" value="25"><output for="xf-rot"></output></div>
+        <div class="control"><label for="xf-sx">Stretch</label><input type="range" id="xf-sx" min="0.4" max="2.2" step="0.05" value="1.6"><output for="xf-sx"></output></div>
+        <div class="control"><label for="xf-skew">Skew</label><input type="range" id="xf-skew" min="-40" max="40" step="1" value="15"><output for="xf-skew"></output></div>
+        <button class="btn" id="xf-local" aria-pressed="false">Tolerance in shape space</button>
+      </div>
+      <p class="figcaption" id="xf-read" aria-live="polite"></p>
+    </figure>
+
+    <p>There’s a catch with strokes. Distances don’t survive stretching or skewing: one unit in the shape’s space might be two pixels on screen in one direction and less than one in another. Measure the stroke’s tolerance in the shape’s space and the clickable band comes out fat on the stretched sides and thin on the squashed ones. Switch on <strong>Tolerance in shape space</strong> to see the lopsided band in red. The fill test is exact either way, but stroke distances should be measured on screen, against the transformed outline.</p>
+    <p>The broad phase needs the same care. A shape’s bounding box on the canvas is the box around its <em>transformed</em> outline, so it changes as the shape rotates, and it’s what goes into the quadtree.</p>
+
+    <h2>Challenge: one marquee</h2>
+    <p>Time to drive the marquee yourself. Both choices from earlier matter here: what the mode selects, and what counts as touching.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="Five orange shapes in a loose row, each circled by a dashed orange ring, with purple and green decoy shapes above, below and between them, a purple outline at the top and a thin line at the bottom. Drag a selection rectangle; selected targets are outlined blue and selected decoys red."></canvas><span class="hint">Drag a marquee (finger or mouse)</span></div>
+      <div class="controls">
+        <div class="control"><span class="segmented" id="ch-mode" aria-label="Marquee mode"><button data-value="inside" class="on">Inside</button><button data-value="touch">Touching</button></span></div>
+      </div>
+      <p class="figcaption"><span class="readout" id="ch-read" aria-live="polite"></span></p>
+    </figure>
+    <aside class="challenge" data-challenge="selection-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Select the five orange shapes, and nothing else, with a single marquee.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
+    <h2>What to take away</h2>
+    <ul>
+      <li>Hit-testing asks “is this point part of this shape?”. Fills use the winding number, and strokes use distance ≤ half the width plus a tolerance.</li>
+      <li>The tolerance is in screen pixels, so thin lines stay easy to click at any zoom. Empty middles let clicks pass through.</li>
+      <li>Layers are tested from the top down and the first hit wins. A group is hit through its children, but selected as a whole until you double-click into it.</li>
+      <li>A cheap bounding-box check weeds out most shapes before the exact test, and a spatial index such as a quadtree skips most of the boxes too.</li>
+      <li>A marquee is a rectangle query. Whether it takes shapes it touches or only shapes fully inside depends on the tool.</li>
+      <li>Transformed shapes are tested by moving the pointer into the shape’s own space with the inverse matrix, while stroke distances are best measured on screen.</li>
+    </ul>
+
+    <nav class="chapter-nav" aria-label="Chapters">
+      <a class="prev" href="../transforms/"><small>Previous · Chapter 10</small><span>← How rotate, scale and groups really work</span></a>
+      <a class="next" href="../pencil/"><small>Next · Chapter 12</small><span>How a shaky line becomes a smooth curve →</span></a>
+    </nav>
+  </main>
+
+  <footer class="footer">
+    <p><a href="../">Inside the Canvas</a>: interactive explainers of how design tools work, by <a href="https://github.com/abby711">abby711</a>.</p>
+    <p>Part of <a href="https://abby711.github.io/abbozle/">Abbozle</a> · <a href="https://github.com/abby711/inside-the-canvas">Source on GitHub</a></p>
+  </footer>
+
+  <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
+  <script src="selection.js"></script>
+</body>
+</html>
