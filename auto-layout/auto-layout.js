@@ -1266,4 +1266,93 @@
     });
     Kit.ui.toggle(document.getElementById('css-naive'), function (v) { naive = v; inst.st.redraw(); });
   })();
+
+  /* ---------------- Challenge: rebuild the frame ---------------- */
+  (function () {
+    var fig = document.getElementById('fig-challenge');
+    if (!fig) return;
+    var out = document.getElementById('ch-readout');
+    var ORIGIN = { x: 24, y: 40 };
+    // The teammate's settings, which the reader has to rediscover: padding 20, gap 16, A fixed, B fill, C hug.
+    var GOAL = { pad: 20, gap: 16, sizing: ['fixed', 'fill', 'hug'] };
+    var s = { pad: 8, gap: 8 };
+    var BASE = [
+      { id: 'A', size: { w: 64, h: 40 }, content: { w: 40, h: 20 } },
+      { id: 'B', size: { w: 72, h: 48 }, content: { w: 44, h: 20 } },
+      { id: 'C', size: { w: 60, h: 40 }, content: { w: 36, h: 20 } }
+    ];
+    function children(sizings) {
+      return BASE.map(function (b, i) { return { id: b.id, sizing: { w: sizings[i], h: 'fixed' }, size: b.size, content: b.content }; });
+    }
+    var kids = children(['fixed', 'fixed', 'fixed']), goalKids = children(GOAL.sizing);
+    var ready = false, hover = -1, lastBox = null;
+    var buttons = ['ch-a', 'ch-b', 'ch-c'].map(function (id) { return document.getElementById(id); });
+
+    function frame(o, list, x, width) {
+      return {
+        id: 'Frame', x: x, y: ORIGIN.y, direction: 'horizontal', distribute: 'start', align: 'center', gap: o.gap,
+        padding: { t: o.pad, r: o.pad, b: o.pad, l: o.pad }, sizing: { w: 'fixed', h: 'hug' }, size: { w: width, h: 0 }, children: list
+      };
+    }
+
+    /** What's wrong with box b compared with target t, or null if it matches. */
+    function miss(b, t) {
+      var dw = b.w - t.w, dx = b.x - t.x, dy = b.y - t.y;
+      if (Math.abs(dw) > 0.5) return fmt(Math.abs(dw)) + 'px too ' + (dw > 0 ? 'wide' : 'narrow');
+      if (Math.abs(dx) > 0.5) return fmt(Math.abs(dx)) + 'px too far ' + (dx > 0 ? 'right' : 'left');
+      if (Math.abs(dy) > 0.5) return fmt(Math.abs(dy)) + 'px too ' + (dy > 0 ? 'low' : 'high');
+      return null;
+    }
+
+    var st = Kit.stage(fig.querySelector('canvas'), function (ctx, w, h) {
+      if (!ready) return;
+      var c = C(), W = Math.min(440, w - ORIGIN.x - 24), x0 = Math.max(ORIGIN.x, Math.round((w - W) / 2));
+      D.grid(ctx, w, h);
+      var box = layout(frame(s, kids, x0, W)), goal = layout(frame(GOAL, goalKids, x0, W));
+      lastBox = box;
+      // Spacing badges off: they'd sit on top of the target outlines, and the sliders show the numbers.
+      drawFrameScene(ctx, st, box, { spacing: false, hot: hover, tag: function (b, sz) { return NAME[sz]; } });
+
+      // The target: the teammate's frame and children, dashed. Children that match turn green.
+      ctx.save();
+      ctx.strokeStyle = c.accent4;
+      ctx.globalAlpha = 0.6;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 4]);
+      ctx.strokeRect(goal.x, goal.y, goal.w, goal.h);
+      ctx.restore();
+      var notes = goal.children.map(function (t, i) {
+        var m = miss(box.children[i], t);
+        ctx.save();
+        ctx.strokeStyle = m ? c.accent4 : c.accent3;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(t.x, t.y, t.w, t.h);
+        ctx.restore();
+        return { id: kids[i].id, miss: m };
+      });
+
+      buttons.forEach(function (btn, i) {
+        var t = kids[i].id + ': ' + NAME[kids[i].sizing.w];
+        if (btn.textContent !== t) btn.textContent = t;
+      });
+      if (notes.every(function (n) { return !n.miss; })) {
+        out.textContent = 'All three children sit exactly on their outlines.';
+        if (window.Site) Site.solve('auto-layout-1');
+      } else {
+        out.textContent = notes.map(function (n) { return n.id + ': ' + (n.miss || 'matches'); }).join(' · ');
+      }
+    }, { aspect: 0.3, minHeight: 210, maxHeight: 240 });
+
+    function cycle(i) { kids[i].sizing.w = NEXT[kids[i].sizing.w]; st.redraw(); }
+    clickToCycle(st, null, null, function () { return lastBox ? lastBox.children : []; }, cycle, function (i) {
+      if (hover !== i) { hover = i; st.redraw(); }
+    });
+    buttons.forEach(function (btn, i) { btn.addEventListener('click', function () { cycle(i); }); });
+    function px(v) { return v + 'px'; }
+    Kit.ui.slider(document.getElementById('ch-pad'), function (v) { s.pad = v; st.redraw(); }, px);
+    Kit.ui.slider(document.getElementById('ch-gap'), function (v) { s.gap = v; st.redraw(); }, px);
+    ready = true;
+    st.redraw();
+  })();
 })();

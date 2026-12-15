@@ -22,7 +22,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="../"><img class="brand-mark" src="../assets/icon.svg" alt=""> Inside the Canvas</a>
-    <span class="topbar-meta">Chapter 6 of 8<span class="long"> · Auto-layout</span></span>
+    <span class="topbar-meta">Chapter 6 of 14<span class="long"> · Auto-layout</span></span>
   </header>
 
   <main class="article">
@@ -144,6 +144,26 @@ share = free ÷ (number of fill children)</code>
       <li><strong>Sizes include padding</strong>, hence <code>box-sizing: border-box</code>. Strokes are different again: design tools usually draw them without letting them take up space (Figma has a setting for it), while a CSS border always does.</li>
     </ul>
 
+    <h2>Your turn</h2>
+    <p>A teammate set up this frame and the dashed outlines show where its children ended up. You know the frame’s width, and the rest is subtraction. Set the padding, the gap and each child’s width sizing to rebuild it.</p>
+
+    <figure class="figure" id="fig-challenge">
+      <div class="canvas-wrap"><canvas aria-label="A horizontal auto-layout frame with three children, A, B and C, and dashed target outlines showing where each child should end up. Click a child to change its width sizing."></canvas><span class="hint">Click a child to change its sizing</span></div>
+      <div class="controls">
+        <div class="control"><label for="ch-pad">Padding</label><input type="range" id="ch-pad" min="0" max="40" step="1" value="8"><output for="ch-pad"></output></div>
+        <div class="control"><label for="ch-gap">Gap</label><input type="range" id="ch-gap" min="0" max="40" step="1" value="8"><output for="ch-gap"></output></div>
+        <button class="btn" id="ch-a">A: Fixed</button>
+        <button class="btn" id="ch-b">B: Fixed</button>
+        <button class="btn" id="ch-c">C: Fixed</button>
+      </div>
+      <p class="figcaption"><span class="readout" id="ch-readout" aria-live="polite"></span></p>
+    </figure>
+    <aside class="challenge" data-challenge="auto-layout-1">
+      <p class="challenge-label">Challenge</p>
+      <p class="challenge-goal">Make all three children land exactly on their dashed outlines.</p>
+      <p class="challenge-status" role="status">Not solved yet</p>
+    </aside>
+
     <h2>What to take away</h2>
     <ul>
       <li>An auto-layout frame is a row or column of children: padding around them, gaps between them, and distribution and alignment for the spare room.</li>
@@ -166,6 +186,7 @@ share = free ÷ (number of fill children)</code>
   </footer>
 
   <script src="../assets/kit.js"></script>
+  <script src="../assets/site.js"></script>
   <script src="auto-layout.js"></script>
 </body>
 </html>
